@@ -8,8 +8,9 @@
  *   a, b    the original lines (with their line endings) on each side,
  *           exactly as typed: options only decide what counts as a change
  * plus, by type: inline (word and character changes of a changed pair),
- * moveId (links a move-from to its move-to) and ignored (a blank line that
- * ignoreBlankLines says not to count).
+ * moveId (links a move-from to its move-to; result.moves lists each move
+ * with both places) and ignored (a blank line that ignoreBlankLines says
+ * not to count).
  *
  * Diff.apply(textA, result) turns text A into text B using only the ops.
  *
@@ -30,11 +31,12 @@
 (function (root, factory) {
   'use strict';
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./diff-text.js'), require('./diff-core.js'), require('./diff-inline.js'));
+    module.exports = factory(require('./diff-text.js'), require('./diff-core.js'), require('./diff-inline.js'),
+      require('./diff-moves.js'));
   } else {
-    root.Diff = factory(root.DiffText, root.DiffCore, root.DiffInline);
+    root.Diff = factory(root.DiffText, root.DiffCore, root.DiffInline, root.DiffMoves);
   }
-}(this, function (T, C, I) {
+}(this, function (T, C, I, Mv) {
   'use strict';
 
   var SIMILARITY = 0.5;
@@ -187,6 +189,24 @@
       folded = d.folded;
     }
 
+    // Moved blocks, among the lines the alignment left unmatched.
+    var aMove = new Int32Array(aLines.length);
+    var bMove = new Int32Array(bLines.length);
+    var moves = [];
+    if (o.detectMoves) {
+      var aFree = new Uint8Array(aLines.length).fill(1);
+      var bFree = new Uint8Array(bLines.length).fill(1);
+      for (var q = 0; q < runs.length; q += 3) {
+        aFree.fill(0, runs[q], runs[q] + runs[q + 2]);
+        bFree.fill(0, runs[q + 1], runs[q + 1] + runs[q + 2]);
+      }
+      moves = Mv.find(aLines, bLines, aIds, bIds, aFree, bFree, ctx);
+      moves.forEach(function (mv) {
+        aMove.fill(mv.id, mv.aStart, mv.aEnd);
+        bMove.fill(mv.id, mv.bStart, mv.bEnd);
+      });
+    }
+
     var bagsA = new Map();
     var bagsB = new Map();
     var bagA = function (i) { var b = bagsA.get(i); if (!b) { b = bagOf(aKeys[i]); bagsA.set(i, b); } return b; };
@@ -211,7 +231,7 @@
     function emitA(from, to, bAt) {
       for (var i = from; i < to; i++) {
         var op = { type: 'removed', aStart: i, bStart: bAt, a: [aLines[i]], b: [] };
-        if (ignoreBlank && T.isBlank(aLines[i])) op.ignored = true;
+        if (aMove[i]) { op.type = 'move-from'; op.moveId = aMove[i]; } else if (ignoreBlank && T.isBlank(aLines[i])) op.ignored = true;
         push(op);
       }
     }
@@ -219,7 +239,7 @@
     function emitB(from, to, aAt) {
       for (var j = from; j < to; j++) {
         var op = { type: 'added', aStart: aAt, bStart: j, a: [], b: [bLines[j]] };
-        if (ignoreBlank && T.isBlank(bLines[j])) op.ignored = true;
+        if (bMove[j]) { op.type = 'move-to'; op.moveId = bMove[j]; } else if (ignoreBlank && T.isBlank(bLines[j])) op.ignored = true;
         push(op);
       }
     }
@@ -228,8 +248,8 @@
       var candA = [];
       var candB = [];
       var i, j;
-      for (i = as; i < ae; i++) if (!(ignoreBlank && T.isBlank(aLines[i]))) candA.push(i);
-      for (j = bs; j < be; j++) if (!(ignoreBlank && T.isBlank(bLines[j]))) candB.push(j);
+      for (i = as; i < ae; i++) if (!aMove[i] && !(ignoreBlank && T.isBlank(aLines[i]))) candA.push(i);
+      for (j = bs; j < be; j++) if (!bMove[j] && !(ignoreBlank && T.isBlank(bLines[j]))) candB.push(j);
       var pairs = pairLines(candA, candB, bagA, bagB, ctx, sameKey);
       var ia = as;
       var jb = bs;
@@ -263,7 +283,8 @@
 
     return {
       ops: ops,
-      stats: statsOf(ops, folded),
+      moves: moves,
+      stats: statsOf(ops, folded, moves.length),
       approximate: ctx.approximate,
       options: o,
       finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
@@ -271,7 +292,7 @@
     };
   }
 
-  function statsOf(ops, folded) {
+  function statsOf(ops, folded, moves) {
     var s = { equal: 0, removed: 0, added: 0, changed: 0, moved: 0, moves: 0, ignored: 0, folded: folded };
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i];
@@ -281,10 +302,11 @@
         case 'removed': s.removed += op.a.length; break;
         case 'added': s.added += op.b.length; break;
         case 'changed': s.changed += 1; break;
-        case 'move-from': s.moved += op.a.length; s.moves += 1; break;
+        case 'move-from': s.moved += op.a.length; break;
         default: break;
       }
     }
+    s.moves = moves;
     return s;
   }
 
