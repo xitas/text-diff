@@ -157,3 +157,13 @@ test('joined lines keep the text exact', () => {
   const r = rng(5);
   assert.equal(join(r, ['a', 'b'], { eol: '\r\n', final: false }), 'a\r\nb');
 });
+
+test('a spent work budget falls back, marks the result approximate and stays exact to apply', () => {
+  const r = rng(61);
+  const a = text(r, 400, { final: true, eol: '\n' });
+  const b = text(r, 400, { final: true, eol: '\n' });
+  const res = cmp(a, b, { workBudget: 2000 });
+  assert.equal(res.approximate, true);
+  assert.equal(cmp(a, b).approximate, false);
+  assert.equal(cmp('a\n', 'b\n', { workBudget: 1 }).approximate, false, 'nothing to search, nothing lost');
+});
