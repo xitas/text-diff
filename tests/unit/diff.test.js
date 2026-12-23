@@ -167,3 +167,7 @@ test('a spent work budget falls back, marks the result approximate and stays exa
   assert.equal(cmp(a, b).approximate, false);
   assert.equal(cmp('a\n', 'b\n', { workBudget: 1 }).approximate, false, 'nothing to search, nothing lost');
 });
+
+test('quick fuzz sample (the full run is in test:slow)', () => {
+  require('../slow/diff-fuzz.js').run(150, 2024);
+});
