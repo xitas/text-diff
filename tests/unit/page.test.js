@@ -1,0 +1,143 @@
+'use strict';
+// Static checks of the page and its files: the policy, script loading,
+// paths, storage keys and unsafe APIs.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const Theme = require('../../assets/js/theme.js');
+const { inlineScripts, withHashes } = require('../../tools/csp-hash.js');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const html = read('index.html');
+const JS = fs.readdirSync(path.join(ROOT, 'assets', 'js')).filter((f) => f.endsWith('.js')).map((f) => 'assets/js/' + f);
+const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+
+function policy() {
+  const m = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html);
+  assert.ok(m, 'CSP meta tag');
+  const directives = {};
+  for (const part of m[1].split(';')) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    if (name) directives[name] = values;
+  }
+  return directives;
+}
+
+test('the policy blocks all network access and plugins', () => {
+  const p = policy();
+  for (const d of ['connect-src', 'form-action', 'object-src', 'base-uri', 'frame-src', 'default-src']) {
+    assert.deepEqual(p[d], ["'none'"], d);
+  }
+  for (const [d, values] of Object.entries(p)) {
+    for (const v of values) {
+      assert.ok(!/^(https?:|\*|'unsafe-inline'|'unsafe-eval'|blob:)/.test(v), `${d} ${v}`);
+    }
+  }
+  assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'policy comes before any script');
+  assert.match(html, /<meta name="referrer" content="no-referrer">/);
+});
+
+test('the policy hash matches the one inline script', () => {
+  assert.equal(inlineScripts(html).length, 1);
+  assert.equal(withHashes(html), html, 'run node tools/csp-hash.js');
+});
+
+test('scripts are plain, local and loaded in order', () => {
+  const srcs = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((a) => a.includes('src='));
+  for (const attrs of srcs) assert.ok(!/type=|async|defer/.test(attrs), attrs);
+  const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
+  assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/theme.js', 'assets/js/diff.js', 'assets/js/app.js']);
+});
+
+test('every referenced path is relative, local and exists with the exact case', () => {
+  const refs = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((r) => !r.startsWith('#'));
+  const css = read('assets/css/style.css');
+  for (const m of css.matchAll(/url\(\s*['"]?([^'")]+)/g)) refs.push(path.posix.join('assets/css', m[1]));
+  assert.ok(refs.length >= 5);
+  for (const ref of refs) {
+    assert.ok(!/^([a-z]+:|\/)/i.test(ref), `relative: ${ref}`);
+    let dir = ROOT;
+    for (const seg of ref.split('/')) {
+      assert.ok(fs.readdirSync(dir).includes(seg), `exists with this case: ${ref}`);
+      dir = path.join(dir, seg);
+    }
+  }
+});
+
+test('no outside URLs in the page, styles or scripts', () => {
+  for (const f of ['index.html', 'assets/css/style.css', ...JS]) {
+    const src = read(f).replace(/<meta name="description"[^>]*>/, '');
+    const urls = (src.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || []);
+    assert.deepEqual(urls, [], f);
+  }
+});
+
+test('no inline handlers, inline styles or unsafe HTML APIs', () => {
+  assert.ok(!/\son[a-z]+=/i.test(html), 'no inline event handlers');
+  assert.ok(!/\sstyle=/i.test(html), 'no style attributes');
+  for (const f of JS) {
+    const src = stripComments(read(f));
+    assert.ok(!/\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write|\beval\(|new Function\(/.test(src), f);
+    assert.ok(!/\b(alert|confirm|prompt)\s*\(/.test(src), `${f}: no alert, confirm or prompt`);
+  }
+});
+
+test('every storage key and database name has the text-diff. prefix', () => {
+  const sources = [...JS.map(read), ...inlineScripts(html)];
+  let keys = 0;
+  for (const src of sources) {
+    for (const m of src.matchAll(/\b(?:KEY\s*=|getItem\(|setItem\(|removeItem\(|indexedDB\.open\(|caches\.open\()\s*'([^']*)'/g)) {
+      keys++;
+      assert.ok(m[1].startsWith('text-diff.'), m[1]);
+    }
+  }
+  assert.ok(keys >= 3, 'found the keys');
+});
+
+test('the page itself has no literal colors', () => {
+  const attrs = [...html.matchAll(/\b(?:fill|stroke|color|bgcolor)="([^"]+)"/g)].map((m) => m[1]);
+  for (const v of attrs) assert.ok(['none', 'currentColor'].includes(v), v);
+});
+
+// Runs the inline <head> script against a stub page.
+function runInline({ stored, throws = false, dark, noMatchMedia = false }) {
+  const attrs = {};
+  const sandbox = {
+    localStorage: {
+      getItem(k) {
+        if (throws) throw new Error('denied');
+        return k === 'text-diff.theme' ? stored ?? null : null;
+      },
+    },
+    document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; } } },
+  };
+  if (!noMatchMedia) sandbox.matchMedia = (q) => ({ matches: q === '(prefers-color-scheme: dark)' && dark });
+  sandbox.window = sandbox;
+  vm.runInNewContext(inlineScripts(html)[0], sandbox);
+  return attrs;
+}
+
+test('the inline no-flash script agrees with Theme for every case', () => {
+  const stores = [undefined, 'system', 'light', 'dark', 'Dark', 'junk', ''];
+  for (const stored of stores) {
+    for (const dark of [true, false]) {
+      const attrs = runInline({ stored, dark });
+      const choice = Theme.normalize(stored);
+      assert.deepEqual(attrs, { 'data-theme': Theme.resolve(choice, dark), 'data-theme-pref': choice }, `${stored} ${dark}`);
+    }
+  }
+  assert.equal(runInline({ throws: true, dark: true })['data-theme'], 'dark');
+  assert.equal(runInline({ stored: 'system', noMatchMedia: true })['data-theme'], 'light');
+});
+
+test('pure scripts each expose exactly one global and touch no DOM on load', () => {
+  const root = path.join(__dirname, '..', '..', 'assets', 'js');
+  for (const [file, name] of [['settings.js', 'Settings'], ['theme.js', 'Theme'], ['diff.js', 'Diff']]) {
+    const sandbox = {};
+    vm.runInNewContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
+    assert.deepEqual(Object.keys(sandbox), [name], file);
+  }
+});
