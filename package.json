@@ -1,0 +1,20 @@
+{
+  "name": "text-diff",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Compare two texts or documents in the browser and see what was added, removed, changed and moved.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "test": "node --test \"tests/unit/**/*.test.js\"",
+    "test:slow": "node --test --test-timeout=120000 \"tests/slow/**/*.test.js\"",
+    "test:browser": "playwright test",
+    "serve": "node tools/serve.js",
+    "screenshots": "node tools/screenshots.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
