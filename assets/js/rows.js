@@ -1,0 +1,276 @@
+/* Rows: turns a diff result into the rows each view shows. Pure: no DOM.
+ *
+ * Views:
+ * - 'split'   side by side: one row holds a left cell (text A) and a right
+ *             cell (text B). In a block of changes, removed lines and added
+ *             lines are lined up row by row, a changed pair always shares a
+ *             row, and the shorter side gets empty filler cells (null).
+ * - 'inline'  one column: in each block of changes, every line from text A
+ *             (marked −) comes first, then every line from text B (+).
+ * - 'changes' like inline, but unchanged runs fold down to `context` lines
+ *             next to each change; the rest becomes one fold row, unless its
+ *             key is in `expanded`.
+ *
+ * A line entry: { kind: 'same' | 'removed' | 'added' | 'ignored',
+ *   a, b (1-based line numbers, 0 when the line isn't on that side),
+ *   text (the line without its ending), op (index into result.ops),
+ *   side ('a' or 'b': where text comes from), pair (part of a changed
+ *   pair), moveId, moveRole ('from' | 'to'), moveStart (first line of the
+ *   moved block), change (index of its block of changes, or -1) }.
+ * Exposes one global: Rows. */
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./diff-inline.js'));
+  else root.Rows = factory(root.DiffInline);
+}(this, function (I) {
+  'use strict';
+
+  var EOL = /(\r\n|\r|\n)$/;
+
+  function strip(line) {
+    return line.replace(EOL, '');
+  }
+
+  // Splits ops into blocks: runs of changes, and runs of unchanged lines
+  // (equal ops and blank lines the options ignore).
+  function blocksOf(ops) {
+    var out = [];
+    var cur = null;
+    for (var k = 0; k < ops.length; k++) {
+      var isChange = ops[k].type !== 'equal' && !ops[k].ignored;
+      if (!cur || cur.change !== isChange) {
+        cur = { change: isChange, ops: [] };
+        out.push(cur);
+      }
+      cur.ops.push(k);
+    }
+    return out;
+  }
+
+  function entry(kind, op, k, side, i, change) {
+    var e = {
+      kind: kind,
+      a: 0,
+      b: 0,
+      text: strip(side === 'a' ? op.a[i] : op.b[i]),
+      op: k,
+      side: side,
+      change: change
+    };
+    if (side === 'a' || kind === 'same') e.a = op.aStart + i + 1;
+    if (side === 'b' || kind === 'same') e.b = op.bStart + i + 1;
+    if (op.type === 'changed') e.pair = true;
+    if (op.moveId) {
+      e.moveId = op.moveId;
+      e.moveRole = op.type === 'move-from' ? 'from' : 'to';
+      e.moveStart = i === 0;
+    }
+    return e;
+  }
+
+  // Entries of a block of changes: A side in order, B side in order, and
+  // for the split view the rows lining them up.
+  function changeBlock(ops, list, change) {
+    var left = [];
+    var right = [];
+    var rows = [];
+    var qa = [];
+    var qb = [];
+    function flush() {
+      for (var r = 0; r < Math.max(qa.length, qb.length); r++) rows.push({ left: qa[r] || null, right: qb[r] || null, change: change });
+      qa = [];
+      qb = [];
+    }
+    for (var n = 0; n < list.length; n++) {
+      var k = list[n];
+      var op = ops[k];
+      var i;
+      if (op.type === 'changed') {
+        flush();
+        var ea = entry('removed', op, k, 'a', 0, change);
+        var eb = entry('added', op, k, 'b', 0, change);
+        left.push(ea);
+        right.push(eb);
+        rows.push({ left: ea, right: eb, change: change });
+        continue;
+      }
+      for (i = 0; i < op.a.length; i++) { var x = entry('removed', op, k, 'a', i, change); left.push(x); qa.push(x); }
+      for (i = 0; i < op.b.length; i++) { var y = entry('added', op, k, 'b', i, change); right.push(y); qb.push(y); }
+    }
+    flush();
+    return { left: left, right: right, rows: rows };
+  }
+
+  // Entries of an unchanged block, one per row; split rows pair the sides.
+  function sameBlock(ops, list) {
+    var lines = [];
+    var rows = [];
+    for (var n = 0; n < list.length; n++) {
+      var k = list[n];
+      var op = ops[k];
+      var i;
+      if (op.type === 'equal') {
+        for (i = 0; i < op.a.length; i++) {
+          var l = entry('same', op, k, 'a', i, -1);
+          var r = entry('same', op, k, 'b', i, -1);
+          lines.push(r); // inline shows text B (the newer text)
+          rows.push({ left: l, right: r, change: -1 });
+        }
+      } else {
+        for (i = 0; i < op.a.length; i++) { var ea = entry('ignored', op, k, 'a', i, -1); lines.push(ea); rows.push({ left: ea, right: null, change: -1 }); }
+        for (i = 0; i < op.b.length; i++) { var eb = entry('ignored', op, k, 'b', i, -1); lines.push(eb); rows.push({ left: null, right: eb, change: -1 }); }
+      }
+    }
+    return { lines: lines, rows: rows };
+  }
+
+  function foldKey(line) {
+    return 'f' + line.a + ':' + line.b;
+  }
+
+  // Lays out a result for one view. options: { context, expanded (Set) }.
+  // Returns { rows, changes: [{ first, last }], moves: { id: { from, to } } }.
+  function layout(result, view, options) {
+    options = options || {};
+    var context = typeof options.context === 'number' && options.context >= 0 ? options.context : 3;
+    var expanded = options.expanded || new Set();
+    var ops = result.ops;
+    var blocks = blocksOf(ops);
+    var rows = [];
+    var changes = [];
+    var change = 0;
+    var b;
+    for (b = 0; b < blocks.length; b++) {
+      var block = blocks[b];
+      var first = rows.length;
+      if (block.change) {
+        var cb = changeBlock(ops, block.ops, change);
+        if (view === 'split') {
+          for (var r = 0; r < cb.rows.length; r++) rows.push(cb.rows[r]);
+        } else {
+          for (var x = 0; x < cb.left.length; x++) rows.push(cb.left[x]);
+          for (var y = 0; y < cb.right.length; y++) rows.push(cb.right[y]);
+        }
+        changes.push({ first: first, last: rows.length - 1 });
+        change++;
+        continue;
+      }
+      var sb = sameBlock(ops, block.ops);
+      if (view === 'split') {
+        for (var s = 0; s < sb.rows.length; s++) rows.push(sb.rows[s]);
+      } else if (view === 'inline') {
+        for (var t = 0; t < sb.lines.length; t++) rows.push(sb.lines[t]);
+      } else {
+        foldInto(rows, sb.lines, b > 0, b < blocks.length - 1, context, expanded);
+      }
+    }
+    return { rows: rows, changes: changes, moves: moveTargets(rows) };
+  }
+
+  // Adds an unchanged run to the changes-only view: context lines next to
+  // the changes around it, and a fold for the rest.
+  function foldInto(rows, lines, changeBefore, changeAfter, context, expanded) {
+    var n = lines.length;
+    var head = changeBefore ? Math.min(context, n) : 0;
+    var tail = changeAfter ? Math.min(context, n - head) : 0;
+    var hidden = n - head - tail;
+    var key = hidden > 0 ? foldKey(lines[head]) : '';
+    // A fold must hide at least 2 lines, or 1 when no context is wanted.
+    var fold = hidden >= 2 || (hidden === 1 && context === 0);
+    if (!fold || expanded.has(key)) {
+      for (var i = 0; i < n; i++) rows.push(lines[i]);
+      return;
+    }
+    for (var h = 0; h < head; h++) rows.push(lines[h]);
+    rows.push({ fold: true, key: key, count: hidden, change: -1, a: lines[head].a, b: lines[head].b });
+    for (var t = n - tail; t < n; t++) rows.push(lines[t]);
+  }
+
+  // Row index of the first line of each end of every move.
+  function moveTargets(rows) {
+    var moves = {};
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var cells = row.fold ? [] : 'left' in row ? [row.left, row.right] : [row];
+      for (var c = 0; c < cells.length; c++) {
+        var e = cells[c];
+        if (!e || !e.moveStart) continue;
+        var m = moves[e.moveId] || (moves[e.moveId] = { from: -1, to: -1 });
+        m[e.moveRole] = i;
+      }
+    }
+    return moves;
+  }
+
+  // Pieces of a line to draw: [{ text, mark }] where mark means a changed
+  // word or character. detail: 'lines' | 'words' | 'chars'.
+  function segments(e, result, detail) {
+    var op = result.ops[e.op];
+    if (!op || op.type !== 'changed' || detail === 'lines') return [{ text: e.text, mark: false }];
+    var parts = op.inline;
+    if (detail === 'chars') {
+      if (!op.inlineChars) op.inlineChars = I.diff(op.a[0], op.b[0], result.options, undefined, 'chars');
+      parts = op.inlineChars;
+    }
+    var out = [];
+    var own = e.side === 'a' ? 'removed' : 'added';
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.type !== 'equal' && p.type !== own) continue;
+      var text = p[e.side];
+      var mark = p.type === own && !p.ignored;
+      var last = out[out.length - 1];
+      if (last && last.mark === mark) last.text += text;
+      else out.push({ text: text, mark: mark });
+    }
+    // Drop the line ending, which is not drawn.
+    while (out.length) {
+      var end = out[out.length - 1];
+      end.text = end.text.replace(EOL, '');
+      if (end.text) break;
+      out.pop();
+    }
+    return out.length ? out : [{ text: '', mark: false }];
+  }
+
+  // Hidden text read before a line: "Added, line 12".
+  function label(e) {
+    if (e.moveId) {
+      return e.moveRole === 'from' ? 'Moved away, line ' + e.a : 'Moved here, line ' + e.b;
+    }
+    switch (e.kind) {
+      case 'removed': return (e.pair ? 'Changed, old' : 'Removed') + ', line ' + e.a;
+      case 'added': return (e.pair ? 'Changed, new' : 'Added') + ', line ' + e.b;
+      case 'ignored': return 'Ignored blank line ' + (e.a || e.b);
+      default: return 'Unchanged, line ' + (e.b || e.a);
+    }
+  }
+
+  // The summary line.
+  function summary(result, textA, textB) {
+    var s = result.stats;
+    var parts = [];
+    if (s.added) parts.push(s.added + ' added');
+    if (s.removed) parts.push(s.removed + ' removed');
+    if (s.changed) parts.push(s.changed + ' changed');
+    if (s.moves) parts.push(s.moves + ' moved');
+    if (parts.length) return { text: parts.join(' \u00b7 '), identical: false };
+    return {
+      text: textA === textB ? 'The texts are identical' : 'The texts are identical except for ignored differences',
+      identical: true
+    };
+  }
+
+  // Plain text of a line for copying: no numbers, signs or labels.
+  function plain(e) {
+    return e ? e.text : '';
+  }
+
+  return {
+    layout: layout,
+    segments: segments,
+    label: label,
+    summary: summary,
+    plain: plain
+  };
+}));
