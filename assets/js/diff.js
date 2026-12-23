@@ -412,8 +412,7 @@
   }
 
   return {
-    // The page turns comparing on once it can show results.
-    ready: false,
+    ready: true,
     SIMILARITY: SIMILARITY,
     compare: compare,
     apply: apply,

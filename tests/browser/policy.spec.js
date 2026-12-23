@@ -26,7 +26,8 @@ for (const [way, url] of WAYS) {
       await page.getByRole('button', { name: 'Light theme' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       await page.getByRole('button', { name: 'Compare' }).click();
-      await expect(page.locator('#results-body')).toHaveText(/available yet/);
+      await expect(page.getByRole('status')).toHaveText('No differences.');
+      await expect(page.locator('#results-body')).toHaveText('Both texts are empty.');
       const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '');
       expect(seen.requests.filter((r) => !r.startsWith(local))).toEqual([]);
       // Firefox reports no request events for file: loads.

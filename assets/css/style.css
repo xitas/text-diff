@@ -279,6 +279,28 @@ textarea::placeholder {
   color: var(--text-muted);
 }
 
+/* Temporary results list: one line per result, marked +, − or a space. */
+.result-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.result-list li {
+  padding: 0 0.375rem;
+}
+
+/* The + and − signs already mark these lines. */
+.result-list li.added,
+.result-list li.removed {
+  text-decoration: none;
+}
+
 /* Added and removed text: color is never the only sign. */
 ins,
 .added {

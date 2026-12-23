@@ -49,7 +49,8 @@ test('scripts are plain, local and loaded in order', () => {
   const srcs = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((a) => a.includes('src='));
   for (const attrs of srcs) assert.ok(!/type=|async|defer/.test(attrs), attrs);
   const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
-  assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/theme.js', 'assets/js/diff.js', 'assets/js/app.js']);
+  assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
+    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/app.js']);
 });
 
 test('every referenced path is relative, local and exists with the exact case', () => {
@@ -133,11 +134,19 @@ test('the inline no-flash script agrees with Theme for every case', () => {
   assert.equal(runInline({ stored: 'system', noMatchMedia: true })['data-theme'], 'light');
 });
 
-test('pure scripts each expose exactly one global and touch no DOM on load', () => {
+test('pure scripts each expose one global, touch no DOM, and work loaded in page order', () => {
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
-  for (const [file, name] of [['settings.js', 'Settings'], ['theme.js', 'Theme'], ['diff.js', 'Diff']]) {
-    const sandbox = {};
-    vm.runInNewContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
-    assert.deepEqual(Object.keys(sandbox), [name], file);
+  const files = [['settings.js', 'Settings'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
+    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff']];
+  // A sandbox like the page: no module system, no DOM, only Intl.
+  const sandbox = vm.createContext({});
+  const seen = [];
+  for (const [file, name] of files) {
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
+    seen.push(name);
+    assert.deepEqual(Object.keys(sandbox), seen, `${file} adds exactly ${name}`);
   }
+  const res = vm.runInContext('Diff.compare("a\\nthe cat\\nb\\n", "a\\nthe dog\\nb\\n")', sandbox);
+  assert.deepEqual(Array.from(res.ops, (op) => op.type), ['equal', 'changed', 'equal']);
+  assert.equal(vm.runInContext('Diff.ready', sandbox), true);
 });
