@@ -30,11 +30,11 @@
 (function (root, factory) {
   'use strict';
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./diff-text.js'), require('./diff-core.js'));
+    module.exports = factory(require('./diff-text.js'), require('./diff-core.js'), require('./diff-inline.js'));
   } else {
-    root.Diff = factory(root.DiffText, root.DiffCore);
+    root.Diff = factory(root.DiffText, root.DiffCore, root.DiffInline);
   }
-}(this, function (T, C) {
+}(this, function (T, C, I) {
   'use strict';
 
   var SIMILARITY = 0.5;
@@ -238,7 +238,8 @@
         var pj = pairs[p][1];
         emitA(ia, pi, jb);
         emitB(jb, pj, pi);
-        push({ type: 'changed', aStart: pi, bStart: pj, a: [aLines[pi]], b: [bLines[pj]] });
+        push({ type: 'changed', aStart: pi, bStart: pj, a: [aLines[pi]], b: [bLines[pj]],
+          inline: I.diff(aLines[pi], bLines[pj], o, ctx) });
         ia = pi + 1;
         jb = pj + 1;
       }
