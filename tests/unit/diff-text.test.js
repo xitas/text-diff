@@ -70,6 +70,8 @@ test('blank and trivial lines', () => {
   assert.ok(!T.isBlank(' x\n'));
   for (const l of ['}\n', '  });\n', '\n', 'end\n', '-- \n', '* * *']) assert.ok(T.isTrivial(l), l);
   for (const l of ['return x;\n', 'word', '  foo()']) assert.ok(!T.isTrivial(l), l);
+  for (const l of ['}\n', '  });\n', '\n', '-- \n', '* * *']) assert.ok(T.isPunctuation(l), l);
+  for (const l of ['end\n', 'fi', 'x;']) assert.ok(!T.isPunctuation(l), l);
 });
 
 const TRICKY = [

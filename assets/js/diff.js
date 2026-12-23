@@ -16,9 +16,10 @@
  *
  * How lines are aligned: DiffCore (patience anchoring with Myers, minimal
  * in edit count). Then, in readable mode, tiny accidental matches are
- * dissolved: an equal run of at most 2 trivial lines (blank, a lone brace,
- * under 4 visible characters) between two changes is folded into them, so
- * one change isn't cut in two by a stray "}". Each block of removed and
+ * dissolved: an equal run of at most 2 lines that are blank or only
+ * brackets and punctuation, between two changes, is folded into them, so
+ * one change isn't cut in two by a stray "}". Short words such as "end"
+ * are real matches and stay. Each block of removed and
  * added lines is then paired into "changed" lines when similar enough.
  *
  * Similarity of two lines, with case folded: the larger of two shares
@@ -83,7 +84,7 @@
       // Between two changes that together both remove and add something.
       var weak = len <= MAX_WEAK_RUN && remBefore + addBefore > 0 && remAfter + addAfter > 0 &&
         remBefore + remAfter > 0 && addBefore + addAfter > 0;
-      for (var k = 0; weak && k < len; k++) weak = T.isTrivial(aLines[ai + k]);
+      for (var k = 0; weak && k < len; k++) weak = T.isPunctuation(aLines[ai + k]);
       if (weak) {
         folded += len;
         continue; // drop the run; pa/pb stay, so the gaps merge

@@ -94,6 +94,11 @@
     return BLANK.test(line);
   }
 
+  // Blank, or only brackets and punctuation: a lone "}" or ");".
+  function isPunctuation(line) {
+    return PUNCT_ONLY.test(contentOf(line));
+  }
+
   // A line too slight to mean anything on its own: blank, only brackets or
   // punctuation, or fewer than 4 visible characters.
   function isTrivial(line) {
@@ -191,6 +196,7 @@
     contentOf: contentOf,
     isBlank: isBlank,
     isTrivial: isTrivial,
+    isPunctuation: isPunctuation,
     transform: transform,
     lineKey: lineKey,
     pieceKey: pieceKey,

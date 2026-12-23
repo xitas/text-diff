@@ -81,6 +81,8 @@ test('a lone brace or blank line does not split one change in two', () => {
 test('real matches between changes are kept', () => {
   const res = cmp('a\nkeep this line\nb\n', 'x\nkeep this line\ny\n');
   assert.ok(res.ops.some((op) => op.type === 'equal' && op.a[0] === 'keep this line\n'));
+  const short = cmp('one two three\nend\nfour\n', 'five six seven\nend\neight\n');
+  assert.ok(short.ops.some((op) => op.type === 'equal' && op.a[0] === 'end\n'), 'a short word is a real match');
 });
 
 test('readable diff anchors on unique lines', () => {
