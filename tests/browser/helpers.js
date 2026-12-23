@@ -2,6 +2,7 @@
 // Shared helpers for browser tests.
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { expect } = require('@playwright/test');
 
 const FILE_URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 
@@ -50,4 +51,18 @@ function withKit(page, fn, arg) {
   return page.evaluate(`(${fn})((${contrastKit})(), ${JSON.stringify(arg ?? null)})`);
 }
 
-module.exports = { FILE_URL, settled, watch, withKit };
+// Waits until a localStorage write is visible to another page of the same
+// browser. Chromium passes writes to the browser process asynchronously,
+// and a reload (from file:// especially) can start in a new process that
+// reads storage before the write has arrived.
+async function waitForStored(page, key, value) {
+  const other = await page.context().newPage();
+  try {
+    await other.goto(page.url());
+    await expect.poll(() => other.evaluate((k) => localStorage.getItem(k), key)).toBe(value);
+  } finally {
+    await other.close();
+  }
+}
+
+module.exports = { FILE_URL, settled, watch, withKit, waitForStored };

@@ -3,7 +3,7 @@
 // storage. Each runs both ways.
 const http = require('node:http');
 const { test, expect } = require('@playwright/test');
-const { FILE_URL, watch } = require('./helpers.js');
+const { FILE_URL, watch, waitForStored } = require('./helpers.js');
 
 // A trap server: any request that really leaves the page lands here.
 let trap;
@@ -26,7 +26,8 @@ for (const [way, url] of WAYS) {
       await page.getByRole('button', { name: 'Light theme' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       await page.getByRole('button', { name: 'Compare' }).click();
-      await expect(page.locator('#results-body')).toHaveText(/available yet/);
+      await expect(page.getByRole('status')).toHaveText('No differences.');
+      await expect(page.locator('#results-body')).toHaveText('Both texts are empty.');
       const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '');
       expect(seen.requests.filter((r) => !r.startsWith(local))).toEqual([]);
       // Firefox reports no request events for file: loads.
@@ -83,6 +84,7 @@ for (const [way, url] of WAYS) {
       await page.goto(url);
       await page.getByRole('textbox', { name: 'Original text' }).fill('private words');
       await page.getByRole('button', { name: 'Dark theme' }).click();
+      await waitForStored(page, 'text-diff.theme', 'dark');
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));

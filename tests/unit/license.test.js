@@ -22,13 +22,14 @@ test('LICENSE is the unmodified PolyForm Noncommercial 1.0.0 with a notice', () 
   assert.equal(hash, POLYFORM_SHA256, 'license body matches the official text byte for byte');
 });
 
-test('package.json is private, licensed and has only Playwright for tests', () => {
+test('package.json is private, licensed and has test-only dev dependencies', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.private, true);
   assert.equal(pkg.license, 'PolyForm-Noncommercial-1.0.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
-  assert.deepEqual(Object.keys(pkg.devDependencies), ['@playwright/test']);
-  assert.match(pkg.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/, 'pinned exactly');
+  // Playwright for the browser tests, jsdiff as an independent check of the engine.
+  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'diff']);
+  for (const v of Object.values(pkg.devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/, 'pinned exactly');
   for (const s of ['test', 'test:slow', 'test:browser']) assert.ok(pkg.scripts[s], s);
 });
 

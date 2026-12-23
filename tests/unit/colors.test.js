@@ -91,7 +91,7 @@ test('no literal colors below the variable blocks', () => {
   const at = css.indexOf(END);
   assert.ok(at !== -1, 'end marker present');
   const rest = css.slice(at + END.length).replace(/\/\*[\s\S]*?\*\//g, '');
-  const literal = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(black|white|red|green|blue|gray|grey|silver)\b/gi;
+  const literal = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(black|white|red|green|blue|gray|grey|silver)(?![\w-])/gi;
   assert.deepEqual(rest.match(literal) || [], []);
   const COLOR_PROPS = /^(color|background|background-color|border-color|outline-color|fill|stroke|caret-color|accent-color)$/;
   const OK = /^(var\(--[a-z-]+\)|transparent|currentColor|inherit|none)$/;

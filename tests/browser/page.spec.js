@@ -2,7 +2,7 @@
 // The page over the local server: layout, keyboard, screen-reader names,
 // themes and contrast as actually rendered.
 const { test, expect } = require('@playwright/test');
-const { settled, watch, withKit } = require('./helpers.js');
+const { settled, watch, withKit, waitForStored } = require('./helpers.js');
 
 test('the skeleton is labelled and its placeholders answer', async ({ page }) => {
   const seen = watch(page);
@@ -19,10 +19,22 @@ test('the skeleton is labelled and its placeholders answer', async ({ page }) =>
   await page.getByRole('button', { name: 'Open file for the original text' }).click();
   await expect(page.getByRole('status')).toHaveText('Opening files will come in a later version.');
 
+  // The temporary results list: one line per result, with +, − or a space.
   // Typed text is never parsed as HTML.
-  await a.fill('<img src=x onerror="window.pwned=1">');
+  await a.fill('same line\nthe quick brown fox\n<img src=x onerror="window.pwned=1">\nend');
+  await b.fill('same line\nthe quick red fox\nend\nnew line');
   await page.getByRole('button', { name: 'Compare' }).click();
-  await expect(page.locator('#results-body')).toHaveText('Comparing isn\u2019t available yet.');
+  const lines = page.locator('.result-list li');
+  await expect(lines).toHaveText([
+    '  same line',
+    '\u2212 the quick brown fox  (changed)',
+    '+ the quick red fox  (changed)',
+    '\u2212 <img src=x onerror="window.pwned=1">',
+    '  end',
+    '+ new line',
+  ]);
+  await expect(page.getByRole('status')).toHaveText('1 added, 1 removed, 1 changed.');
+  await expect(page.locator('#results-body img')).toHaveCount(0);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
   expect(seen.errors).toEqual([]);
 });
@@ -102,6 +114,7 @@ test('theme switch: stored, pressed, follows the system, and applied before firs
       }
     }).observe(document, { childList: true, subtree: true });
   });
+  await waitForStored(page, 'text-diff.theme', 'dark');
   await page.reload();
   expect(await page.evaluate(() => window.__themeAtBody)).toBe('dark');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
