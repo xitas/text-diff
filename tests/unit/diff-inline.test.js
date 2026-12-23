@@ -98,3 +98,15 @@ test('a long paragraph with a few edits', () => {
   const p = parts(a, b);
   assert.equal(p.filter((x) => x.type === 'added').length, 5);
 });
+
+test('character level throughout, never splitting graphemes', () => {
+  const p = I.diff('kitten 👍🏽', 'sitting 👍🏿', {}, undefined, 'chars');
+  checkInline('kitten 👍🏽', 'sitting 👍🏿', p);
+  assert.equal(show(p), '[-k-]{+s+}itt[-e-]{+i+}n{+g+} [-👍🏽-]{+👍🏿+}');
+  const r = rng(12);
+  for (let t = 0; t < 200; t++) {
+    const a = line(r);
+    const b = mutate(r, a, 2).split('\n')[0];
+    checkInline(a, b, I.diff(a, b, { ignoreCase: r() < 0.5 }, undefined, 'chars'));
+  }
+});
