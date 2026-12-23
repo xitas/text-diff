@@ -1,0 +1,322 @@
+/* Text Diff — colors and base layout.
+ *
+ * Every color is a variable, defined once for dark and once for light.
+ * Below the variable blocks no literal colors are allowed (a unit test
+ * checks this): use var(--name), currentColor or transparent.
+ */
+
+/* ===== Colors: dark (also the default before the theme is known) ===== */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1c1c1c;
+  --panel: #272727;
+  --field: #1f1f1f;
+  --border: #3a3a3a;
+  --text: #e8e8e8;
+  --text-muted: #ababab;
+  --placeholder: #9a9a9a;
+  --control-border: #8c8c8c;
+  --button-bg: #323232;
+  --button-hover: #3c3c3c;
+  --button-text: #e8e8e8;
+  --primary-bg: #e8e8e8;
+  --primary-hover: #cfcfcf;
+  --primary-text: #1c1c1c;
+  --selected-bg: #e8e8e8;
+  --selected-text: #1c1c1c;
+  --focus: #e8e8e8;
+  --added-bg: #1f3324;
+  --added-text: #a6dcb0;
+  --removed-bg: #3b2323;
+  --removed-text: #f0b3b3;
+}
+
+/* ===== Colors: light ===== */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --field: #ffffff;
+  --border: #d4d4d4;
+  --text: #222222;
+  --text-muted: #595959;
+  --placeholder: #6b6b6b;
+  --control-border: #767676;
+  --button-bg: #ffffff;
+  --button-hover: #e8e8e8;
+  --button-text: #222222;
+  --primary-bg: #242424;
+  --primary-hover: #3a3a3a;
+  --primary-text: #f5f5f5;
+  --selected-bg: #242424;
+  --selected-text: #f5f5f5;
+  --focus: #242424;
+  --added-bg: #e2f0e4;
+  --added-text: #1d5a2a;
+  --removed-bg: #f7e1e1;
+  --removed-text: #8f2323;
+}
+
+/* ===== End of colors ===== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.page {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* Skip link: off screen until focused. */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -10rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  border-radius: 0.375rem;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* ===== Header ===== */
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.5rem 0 1rem;
+}
+
+.site-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.tagline {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+}
+
+/* ===== Theme switch: three icon buttons ===== */
+.theme-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--panel);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+}
+
+.theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.theme-switch button:hover {
+  background: var(--button-hover);
+}
+
+/* Selected: a solid inverted fill. */
+.theme-switch button[aria-pressed="true"] {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+.theme-switch svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* ===== Inputs ===== */
+.inputs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .inputs {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.panel {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 14rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+textarea::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+/* ===== Buttons ===== */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--button-bg);
+  color: var(--button-text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--button-hover);
+}
+
+.button-primary {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  border-color: var(--primary-bg);
+}
+
+.button-primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+
+.status {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* ===== Results ===== */
+.results h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* Added and removed text: color is never the only sign. */
+ins,
+.added {
+  background: var(--added-bg);
+  color: var(--added-text);
+  text-decoration: underline;
+}
+
+del,
+.removed {
+  background: var(--removed-bg);
+  color: var(--removed-text);
+  text-decoration: line-through;
+}
+
+/* ===== Footer ===== */
+.site-footer {
+  padding: 1.5rem 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+/* Gentle hover feedback, off when motion is reduced. */
+.button,
+.theme-switch button {
+  transition: background-color 0.12s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
