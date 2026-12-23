@@ -2,7 +2,7 @@
 // The page over the local server: layout, keyboard, screen-reader names,
 // themes and contrast as actually rendered.
 const { test, expect } = require('@playwright/test');
-const { settled, watch, withKit } = require('./helpers.js');
+const { settled, watch, withKit, waitForStored } = require('./helpers.js');
 
 test('the skeleton is labelled and its placeholders answer', async ({ page }) => {
   const seen = watch(page);
@@ -114,6 +114,7 @@ test('theme switch: stored, pressed, follows the system, and applied before firs
       }
     }).observe(document, { childList: true, subtree: true });
   });
+  await waitForStored(page, 'text-diff.theme', 'dark');
   await page.reload();
   expect(await page.evaluate(() => window.__themeAtBody)).toBe('dark');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');

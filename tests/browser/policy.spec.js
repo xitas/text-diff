@@ -3,7 +3,7 @@
 // storage. Each runs both ways.
 const http = require('node:http');
 const { test, expect } = require('@playwright/test');
-const { FILE_URL, watch } = require('./helpers.js');
+const { FILE_URL, watch, waitForStored } = require('./helpers.js');
 
 // A trap server: any request that really leaves the page lands here.
 let trap;
@@ -84,6 +84,7 @@ for (const [way, url] of WAYS) {
       await page.goto(url);
       await page.getByRole('textbox', { name: 'Original text' }).fill('private words');
       await page.getByRole('button', { name: 'Dark theme' }).click();
+      await waitForStored(page, 'text-diff.theme', 'dark');
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
