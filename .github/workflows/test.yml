@@ -1,0 +1,82 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 2
+      - uses: actions/setup-node@v7
+        timeout-minutes: 2
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+        timeout-minutes: 2
+      - run: npm test
+        timeout-minutes: 1
+
+  slow:
+    name: Slow tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 2
+      - uses: actions/setup-node@v7
+        timeout-minutes: 2
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        timeout-minutes: 2
+      - run: npm run test:slow
+        timeout-minutes: 4
+
+  browser:
+    name: Browser tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      # Must match the @playwright/test version in package-lock.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      # Firefox refuses to start as root unless HOME is root's own.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 2
+      - run: npm ci
+        timeout-minutes: 2
+      - run: npx playwright test --project=${{ matrix.browser }}
+        timeout-minutes: 4
+      - name: Upload trace and screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        timeout-minutes: 2
+        with:
+          name: playwright-${{ matrix.browser }}
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: ignore
