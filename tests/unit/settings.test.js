@@ -24,9 +24,29 @@ test('defaults are valid and returned fresh each time', () => {
   assert.equal(Settings.defaults().view, 'split');
 });
 
+test('the schema has exactly the engine options and the view settings', () => {
+  assert.deepEqual(Object.keys(Settings.defaults()).sort(), ['contextLines', 'detail', 'ignoreBlankLines', 'ignoreCase',
+    'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode', 'view']);
+  // The engine's defaults agree with the stored defaults.
+  const engine = require('../../assets/js/diff-text.js').DEFAULTS;
+  const d = Settings.diffOptions(Settings.defaults());
+  for (const k of Object.keys(d)) assert.equal(d[k], engine[k], k);
+  assert.deepEqual(Object.keys(d).sort(), ['ignoreBlankLines', 'ignoreCase', 'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode']);
+});
+
+test('old placeholder names are dropped', () => {
+  const storage = memoryStorage({ 'text-diff.settings': JSON.stringify({ granularity: 'char', view: 'unified', ignoreWhitespace: true, contextLines: 7 }) });
+  assert.deepEqual(Settings.load(storage), Settings.defaults());
+  Settings.save(storage, Settings.load(storage));
+  assert.ok(!('granularity' in JSON.parse(storage.map.get('text-diff.settings'))));
+});
+
 test('settings round trip through storage', () => {
   const storage = memoryStorage();
-  const wanted = { granularity: 'line', view: 'unified', ignoreCase: true, ignoreWhitespace: true, contextLines: 0 };
+  const wanted = {
+    ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: true, normalizeLineEndings: false,
+    normalizeUnicode: false, view: 'changes', detail: 'chars', contextLines: 10,
+  };
   assert.deepEqual(Settings.save(storage, wanted), wanted);
   assert.deepEqual(JSON.parse(storage.map.get('text-diff.settings')), wanted);
   assert.deepEqual(Settings.load(storage), wanted);
@@ -35,15 +55,16 @@ test('settings round trip through storage', () => {
 test('bad values fall back to defaults one by one', () => {
   const d = Settings.defaults();
   const out = Settings.clean({
-    granularity: 'WORD', view: 'unified', ignoreCase: 'true', ignoreWhitespace: 1,
-    contextLines: 2.5, extra: 'x', text: 'secret document',
+    detail: 'WORDS', view: 'inline', ignoreCase: 'true', ignoreWhitespace: true,
+    normalizeUnicode: 0, contextLines: 2.5, extra: 'x', text: 'secret document',
   });
-  assert.deepEqual(out, { ...d, view: 'unified' });
-  for (const contextLines of [-1, 21, NaN, Infinity, '3', null]) {
+  assert.deepEqual(out, { ...d, view: 'inline' });
+  for (const contextLines of [-1, 1, 4, 20, NaN, Infinity, '3', null]) {
     assert.equal(Settings.clean({ contextLines }).contextLines, d.contextLines, String(contextLines));
   }
-  assert.equal(Settings.clean({ contextLines: 20 }).contextLines, 20);
+  for (const n of [0, 3, 5, 10]) assert.equal(Settings.clean({ contextLines: n }).contextLines, n);
   assert.ok(Object.is(Settings.clean({ contextLines: -0 }).contextLines, 0), '-0 is stored as 0');
+  for (const w of ['none', 'all', 'trailing', 'amount']) assert.equal(Settings.clean({ ignoreWhitespace: w }).ignoreWhitespace, w);
 });
 
 test('non-objects and hostile objects give the defaults', () => {
@@ -51,12 +72,12 @@ test('non-objects and hostile objects give the defaults', () => {
   for (const input of [null, undefined, 0, 'view', [], ['unified'], () => {}]) {
     assert.deepEqual(Settings.clean(input), d);
   }
-  const inherited = Object.create({ view: 'unified' });
+  const inherited = Object.create({ view: 'inline' });
   assert.deepEqual(Settings.clean(inherited), d, 'inherited values are ignored');
   const throwing = { get view() { throw new Error('boom'); } };
   assert.deepEqual(Settings.clean(throwing), d);
-  const polluted = Settings.clean(JSON.parse('{"__proto__":{"x":1},"view":"unified"}'));
-  assert.equal(polluted.view, 'unified');
+  const polluted = Settings.clean(JSON.parse('{"__proto__":{"x":1},"view":"inline"}'));
+  assert.equal(polluted.view, 'inline');
   assert.equal(({}).x, undefined);
 });
 
