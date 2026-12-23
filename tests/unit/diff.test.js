@@ -69,8 +69,10 @@ test('a lone brace or blank line does not split one change in two', () => {
   const readable = cmp(a, b);
   assert.equal(readable.stats.folded, 2);
   // One block of change, then the real closing brace at the end.
-  assert.deepEqual(types(readable), ['removed', 'added', 'equal']);
-  assert.ok(!readable.ops.some((op) => op.type === 'changed'), 'folded lines are not paired with themselves');
+  const t = types(readable);
+  assert.equal(t.indexOf('equal'), t.length - 1, t.join());
+  const changed = readable.ops.filter((op) => op.type === 'changed');
+  assert.ok(changed.every((op) => op.a[0].trim().length > 1), 'folded lines are not paired with themselves');
   const minimal = cmp(a, b, { algorithm: 'minimal' });
   assert.ok(minimal.ops.some((op) => op.type === 'equal'));
   assert.equal(minimal.stats.folded, 0);

@@ -21,12 +21,14 @@
  * one change isn't cut in two by a stray "}". Each block of removed and
  * added lines is then paired into "changed" lines when similar enough.
  *
- * Similarity of two lines: the words, numbers and punctuation marks they
- * share, weighted by length, as a share of both lines (Dice coefficient of
- * the two bags of pieces, spaces left out). At 0.5 or more, the lines are
- * a changed pair: at least half of what's there is the same, so showing
- * the edit inside the line helps; below that, a removed line and an added
- * line read better than a mostly-red, mostly-green mix.
+ * Similarity of two lines, with case folded: the larger of two shares
+ * (Dice coefficients). One is the words, numbers and punctuation marks
+ * they have in common, weighted by length; the other is the pairs of
+ * neighbouring characters they have in common, spaces left out, which
+ * catches joined or split words ("ab" / "a b") and short lines. At 0.5 or
+ * more the lines are a changed pair: at least half of what's there is the
+ * same, so showing the edit inside the line helps; below that, a removed
+ * line and an added line read better than a mostly-red, mostly-green mix.
  * Exposes one global: Diff. */
 (function (root, factory) {
   'use strict';
@@ -43,7 +45,7 @@
   var MAX_WEAK_RUN = 2;
   var PAIR_DP_CELLS = 10000;
   var PAIR_WINDOW = 8;
-  var PIECE = /[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+  var PIECE = /[\p{L}\p{M}\p{N}_]+|[^\s\p{L}\p{M}\p{N}_]/gu;
 
   function asText(t) {
     if (typeof t === 'string') return t;
@@ -54,28 +56,33 @@
 
   // Folds short runs of trivial equal lines that sit between two changes
   // into those changes. Returns the number of lines folded.
-  function dissolveWeak(runs, aLines, aEnd, bEnd) {
+  function dissolveWeak(runs, aLines, bLines, ignoreBlank) {
+    var aEnd = aLines.length;
+    var bEnd = bLines.length;
+    // Lines in [from, to) that count as a change (blank ones may not).
+    var real = function (lines, from, to) {
+      if (!ignoreBlank) return to - from;
+      var n = 0;
+      for (var i = from; i < to; i++) if (!T.isBlank(lines[i])) n++;
+      return n;
+    };
     var folded = 0;
     var out = [];
     var pa = 0;
     var pb = 0;
-    // Pending gap (change) before the current run, and whether it has
-    // removed and added lines.
     for (var r = 0; r < runs.length; r += 3) {
       var ai = runs[r];
       var bj = runs[r + 1];
       var len = runs[r + 2];
-      var gapBefore = ai > pa || bj > pb;
       var nextA = r + 3 < runs.length ? runs[r + 3] : aEnd;
       var nextB = r + 3 < runs.length ? runs[r + 4] : bEnd;
-      var gapAfter = nextA > ai + len || nextB > bj + len;
-      var weak = gapBefore && gapAfter && len <= MAX_WEAK_RUN;
-      if (weak) {
-        // The merged change must both remove and add something.
-        var removes = (ai - pa) + (nextA - ai - len);
-        var adds = (bj - pb) + (nextB - bj - len);
-        weak = removes > 0 && adds > 0;
-      }
+      var remBefore = real(aLines, pa, ai);
+      var addBefore = real(bLines, pb, bj);
+      var remAfter = real(aLines, ai + len, nextA);
+      var addAfter = real(bLines, bj + len, nextB);
+      // Between two changes that together both remove and add something.
+      var weak = len <= MAX_WEAK_RUN && remBefore + addBefore > 0 && remAfter + addAfter > 0 &&
+        remBefore + remAfter > 0 && addBefore + addAfter > 0;
       for (var k = 0; weak && k < len; k++) weak = T.isTrivial(aLines[ai + k]);
       if (weak) {
         folded += len;
@@ -88,31 +95,91 @@
     return { runs: out, folded: folded };
   }
 
+  // ---------- Ignoring blank lines ----------
+
+  // Aligns only the non-blank lines, then maps the runs back. Blank lines
+  // left at the edges of a gap on both sides are matched to each other, so
+  // unchanged spacing still shows as equal.
+  function alignSkippingBlank(aLines, bLines, aIds, bIds, ctx, mode) {
+    var ai = [];
+    var bi = [];
+    var i, j;
+    for (i = 0; i < aLines.length; i++) if (!T.isBlank(aLines[i])) ai.push(i);
+    for (j = 0; j < bLines.length; j++) if (!T.isBlank(bLines[j])) bi.push(j);
+    var sub = C.align(Int32Array.from(ai, function (x) { return aIds[x]; }),
+      Int32Array.from(bi, function (x) { return bIds[x]; }), ctx, mode);
+    // Matched pairs in original line numbers.
+    var pairs = [];
+    for (var r = 0; r < sub.length; r += 3) {
+      for (var k = 0; k < sub[r + 2]; k++) pairs.push(ai[sub[r] + k], bi[sub[r + 1] + k]);
+    }
+    var out = [];
+    var add = function (x, y) {
+      var n = out.length;
+      if (n && out[n - 3] + out[n - 1] === x && out[n - 2] + out[n - 1] === y) out[n - 1]++;
+      else out.push(x, y, 1);
+    };
+    var pa = 0;
+    var pb = 0;
+    for (var p = 0; p <= pairs.length; p += 2) {
+      var ea = p < pairs.length ? pairs[p] : aLines.length;
+      var eb = p < pairs.length ? pairs[p + 1] : bLines.length;
+      // Blank lines at the start of the gap on both sides.
+      var x = pa;
+      var y = pb;
+      while (x < ea && y < eb && T.isBlank(aLines[x]) && T.isBlank(bLines[y])) add(x++, y++);
+      // ...and at its end.
+      var x2 = ea;
+      var y2 = eb;
+      while (x2 > x && y2 > y && T.isBlank(aLines[x2 - 1]) && T.isBlank(bLines[y2 - 1])) { x2--; y2--; }
+      for (; x2 < ea; x2++, y2++) add(x2, y2);
+      if (p < pairs.length) add(ea, eb);
+      pa = ea + 1;
+      pb = eb + 1;
+    }
+    return out;
+  }
+
   // ---------- Pairing changed lines ----------
 
+  // Two bags per line, both on the case-folded key: word pieces weighted
+  // by length, and pairs of neighbouring characters with spaces removed.
   function bagOf(key) {
-    var bag = new Map();
-    var total = 0;
-    var m = key.match(PIECE);
+    var folded = key.normalize('NFC').toUpperCase().toLowerCase();
+    var words = new Map();
+    var wordTotal = 0;
+    var m = folded.match(PIECE);
     if (m) {
       for (var i = 0; i < m.length; i++) {
-        bag.set(m[i], (bag.get(m[i]) || 0) + 1);
-        total += m[i].length;
+        words.set(m[i], (words.get(m[i]) || 0) + m[i].length);
+        wordTotal += m[i].length;
       }
     }
-    return { bag: bag, total: total };
+    var pairs = new Map();
+    var squeezed = folded.replace(/\s+/g, '');
+    for (var k = 0; k + 1 < squeezed.length; k++) {
+      var pair = squeezed.substr(k, 2);
+      pairs.set(pair, (pairs.get(pair) || 0) + 1);
+    }
+    return { words: words, wordTotal: wordTotal, pairs: pairs, pairTotal: Math.max(0, squeezed.length - 1), empty: squeezed === '' };
+  }
+
+  // Dice coefficient of two weighted bags.
+  function dice(x, xTotal, y, yTotal) {
+    if (xTotal + yTotal === 0) return 0;
+    var small = x.size <= y.size ? x : y;
+    var big = small === x ? y : x;
+    var shared = 0;
+    small.forEach(function (w, piece) {
+      var other = big.get(piece);
+      if (other) shared += Math.min(w, other);
+    });
+    return (2 * shared) / (xTotal + yTotal);
   }
 
   function similarity(x, y) {
-    if (x.total + y.total === 0) return 1;
-    var small = x.bag.size <= y.bag.size ? x : y;
-    var big = small === x ? y : x;
-    var shared = 0;
-    small.bag.forEach(function (count, piece) {
-      var other = big.bag.get(piece);
-      if (other) shared += Math.min(count, other) * piece.length;
-    });
-    return (2 * shared) / (x.total + y.total);
+    if (x.empty && y.empty) return 1;
+    return Math.max(dice(x.words, x.wordTotal, y.words, y.wordTotal), dice(x.pairs, x.pairTotal, y.pairs, y.pairTotal));
   }
 
   // Pairs lines of a change in order, maximizing total similarity; only
@@ -181,10 +248,11 @@
     var aIds = C.intern(aKeys, dict);
     var bIds = C.intern(bKeys, dict);
 
-    var runs = C.align(aIds, bIds, ctx, o.algorithm);
+    var runs = o.ignoreBlankLines ? alignSkippingBlank(aLines, bLines, aIds, bIds, ctx, o.algorithm)
+      : C.align(aIds, bIds, ctx, o.algorithm);
     var folded = 0;
     if (o.algorithm === 'readable') {
-      var d = dissolveWeak(runs, aLines, aLines.length, bLines.length);
+      var d = dissolveWeak(runs, aLines, bLines, o.ignoreBlankLines);
       runs = d.runs;
       folded = d.folded;
     }
