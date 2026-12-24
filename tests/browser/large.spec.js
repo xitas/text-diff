@@ -4,6 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const B = require('../helpers/bench-texts.js');
 const { timeToFirstResult, scrollSmoothness } = require('../helpers/perf-page.js');
+const { choose } = require('./helpers.js');
 
 test.describe.configure({ timeout: 60000 });
 
@@ -29,7 +30,7 @@ test('a 100,000-line file: first result, smooth scrolling and working rows', asy
   await expect(page.locator('.current-box')).toBeInViewport();
 
   // Changes only: folds with large counts open in place.
-  await page.locator('input[name=view][value=changes]').check({ force: true });
+  await choose(page, 'view', 'changes');
   const fold = page.locator('#diff .fold').first();
   await expect(fold).toHaveText(/^\u22ef [\d]+ unchanged lines$/);
   const hidden = Number((await fold.textContent()).match(/\d+/)[0]);
@@ -48,7 +49,7 @@ test('selecting and copying gives the plain lines, even across scrolled-away row
     App.setText('b', y);
   }, [lines.join('\n') + '\n', changed.join('\n') + '\n']);
   await page.getByRole('button', { name: 'Compare' }).click();
-  await page.locator('input[name=view][value=inline]').check({ force: true });
+  await choose(page, 'view', 'inline');
   await expect(page.locator('#diff .row').first()).toBeVisible();
   // Select from inside row 2 to inside row 4, then copy.
   // Chromium takes clipboard data on a synthetic copy event; Firefox

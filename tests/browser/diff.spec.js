@@ -2,11 +2,11 @@
 // The results interface in a real page: views, detail levels, moves, folds,
 // navigation, the summary, the phone layout and the options panel.
 const { test, expect } = require('@playwright/test');
-const { compareSample, watch, waitForStored } = require('./helpers.js');
+const { compareSample, watch, waitForStored, choose } = require('./helpers.js');
 
 const rows = (page) => page.locator('#diff .row');
-const pickView = (page, v) => page.locator(`input[name=view][value=${v}]`).check({ force: true });
-const pickDetail = (page, v) => page.locator(`input[name=detail][value=${v}]`).check({ force: true });
+const pickView = (page, v) => choose(page, 'view', v);
+const pickDetail = (page, v) => choose(page, 'detail', v);
 
 test('three views of the same result, with the summary', async ({ page }) => {
   const seen = watch(page);

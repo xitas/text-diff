@@ -2,7 +2,7 @@
 // The page over the local server: layout, keyboard, screen-reader names,
 // themes and contrast as actually rendered.
 const { test, expect } = require('@playwright/test');
-const { settled, watch, withKit, waitForStored, compareSample } = require('./helpers.js');
+const { settled, watch, withKit, waitForStored, compareSample, choose } = require('./helpers.js');
 
 test('the skeleton is labelled and its placeholders answer', async ({ page }) => {
   const seen = watch(page);
@@ -118,7 +118,7 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await compareSample(page);
     for (const view of ['split', 'changes']) {
-    await page.locator(`input[name=view][value=${view}]`).check({ force: true });
+    await choose(page, 'view', view);
     await page.getByRole('button', { name: 'Next change' }).click();
     await page.mouse.move(0, 0);
     await settled(page);
