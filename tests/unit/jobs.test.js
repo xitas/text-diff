@@ -92,6 +92,22 @@ test('serve reports errors instead of throwing', () => {
   assert.deepEqual(sent[sent.length - 1], { type: 'error', id: 5, message: 'boom' });
 });
 
+// Asks a worker sandbox to read a Word file and a refused one.
+async function extractIn(sandbox, posted) {
+  const docx = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'documents', 'features.docx'));
+  const old = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'documents', 'old.doc'));
+  const inRealm = (buf) => { const b = vm.runInContext(`new Uint8Array(${buf.length})`, sandbox); b.set(buf); return b; };
+  sandbox.onmessage({ data: { type: 'extract', xid: 1, bytes: inRealm(docx) } });
+  sandbox.onmessage({ data: { type: 'extract', xid: 2, bytes: inRealm(old) } });
+  for (let i = 0; i < 200 && posted.filter((m) => m.xid).length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  const ok = posted.find((m) => m.xid === 1);
+  assert.equal(ok.type, 'extracted');
+  assert.equal(ok.doc.paragraphs[0].text, 'Service agreement');
+  const no = posted.find((m) => m.xid === 2);
+  assert.equal(no.type, 'extract-error');
+  assert.match(no.message, /old Word file/);
+}
+
 test('the worker script loads the engine and answers like serve', async () => {
   const dir = path.join(__dirname, '..', '..', 'assets', 'js');
   const posted = [];
@@ -102,11 +118,15 @@ test('the worker script loads the engine and answers like serve', async () => {
     importScripts: (...files) => {
       for (const f of files) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
     },
+    TextDecoder,
+    DecompressionStream,
   };
   sandbox.self = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(dir, 'diff-worker.js'), 'utf8'), sandbox, { filename: 'diff-worker.js' });
   assert.equal(posted[0].type, 'ready');
+  // It also reads documents.
+  await extractIn(sandbox, posted);
   sandbox.onmessage({ data: { type: 'compare', id: 7, a: 'one\ntwo\n', b: 'one\n2\n', options: {} } });
   while (timers.length) timers.shift()();
   const result = posted.find((m) => m.type === 'result');
@@ -114,7 +134,7 @@ test('the worker script loads the engine and answers like serve', async () => {
   assert.equal(Array.from(result.result.ops, (op) => op.type).join(), 'equal,removed,added');
 });
 
-test('the Blob worker source, built from the loaded modules, serves the same results', () => {
+test('the Blob worker source, built from the loaded modules, serves the same results', async () => {
   const mods = {
     DiffText: require('../../assets/js/diff-text.js'),
     DiffCore: require('../../assets/js/diff-core.js'),
@@ -122,11 +142,14 @@ test('the Blob worker source, built from the loaded modules, serves the same res
     DiffMoves: require('../../assets/js/diff-moves.js'),
     Diff,
     Jobs,
+    Xml: require('../../assets/js/xml.js'),
+    Zip: require('../../assets/js/zip.js'),
+    Docs: require('../../assets/js/docs.js'),
   };
   const src = Jobs.workerSource(mods);
   const posted = [];
   const timers = [];
-  const sandbox = { postMessage: (m) => posted.push(m), setTimeout: (fn) => timers.push(fn), Intl, TextDecoder };
+  const sandbox = { postMessage: (m) => posted.push(m), setTimeout: (fn) => timers.push(fn), Intl, TextDecoder, DecompressionStream };
   sandbox.self = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox, { filename: 'blob-worker.js' });
@@ -142,4 +165,5 @@ test('the Blob worker source, built from the loaded modules, serves the same res
   assert.deepEqual(JSON.parse(JSON.stringify(result.result.stats)), Diff.compare(a, b).stats);
   // It fetches nothing and loads no scripts: no importScripts in it.
   assert.ok(!/importScripts|fetch\(|XMLHttpRequest/.test(src));
+  await extractIn(sandbox, posted);
 });

@@ -10,6 +10,8 @@
  *    can't start: Chromium from file://. It keeps the page's policy, so it
  *    can't make network requests either;
  * 3. the page itself, in slices, if neither starts.
+ * Word and OpenDocument files are read the same way (extract), in the
+ * worker when there is one.
  * Exposes one global: Runner. */
 var Runner = (function (win) {
   'use strict';
@@ -32,6 +34,8 @@ var Runner = (function (win) {
     var pending = null; // the newest request, to replay if the worker fails
     var pageServe = null;
     var kindIndex = 0; // which kind of worker started, to restart the same
+    var extracts = {}; // document reads waiting for a reply, by xid
+    var lastXid = 0;
 
     function pageMode() {
       if (worker) {
@@ -52,7 +56,8 @@ var Runner = (function (win) {
     function blobUrl() {
       var src = win.Jobs.workerSource({
         DiffText: win.DiffText, DiffCore: win.DiffCore, DiffInline: win.DiffInline,
-        DiffMoves: win.DiffMoves, Diff: win.Diff, Jobs: win.Jobs
+        DiffMoves: win.DiffMoves, Diff: win.Diff, Jobs: win.Jobs,
+        Xml: win.Xml, Zip: win.Zip, Docs: win.Docs
       });
       return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
     }
@@ -102,10 +107,45 @@ var Runner = (function (win) {
         worker = null;
         startWorker(k + 1);
         if (replay) send(replay);
+        resendExtracts();
       };
     }
 
+    // Document reads still waiting go to the new worker (or the page).
+    function resendExtracts() {
+      Object.keys(extracts).forEach(function (xid) { sendExtract(Number(xid)); });
+    }
+
+    function sendExtract(xid) {
+      var job = extracts[xid];
+      if (worker) { worker.postMessage({ type: 'extract', xid: xid, bytes: job.bytes }); return; }
+      win.Docs.extract(job.bytes).then(function (doc) {
+        deliver({ type: 'extracted', xid: xid, doc: doc });
+      }, function (e) {
+        deliver({ type: 'extract-error', xid: xid, message: String(e && e.message || e) });
+      });
+    }
+
+    // Reads a Word or OpenDocument file: in the worker when there is one,
+    // else on the page. Resolves with the document; rejects with an Error
+    // whose message follows the file name.
+    function extract(bytes) {
+      return new Promise(function (resolve, reject) {
+        var xid = ++lastXid;
+        extracts[xid] = { bytes: bytes, resolve: resolve, reject: reject };
+        sendExtract(xid);
+      });
+    }
+
     function deliver(m) {
+      if (win.Jobs.isExtractReply(m)) {
+        var job = extracts[m.xid];
+        if (!job) return;
+        delete extracts[m.xid];
+        if (m.type === 'extracted') job.resolve(m.doc);
+        else job.reject(new Error(m.message));
+        return;
+      }
       if (!tracker.accepts(m)) return;
       if (m.type === 'result' || m.type === 'error') {
         tracker.done(m.id);
@@ -139,6 +179,7 @@ var Runner = (function (win) {
         worker.terminate();
         worker = null;
         startWorker(kindIndex);
+        resendExtracts();
       } else if (pageServe) {
         pageServe({ type: 'cancel', id: id });
       }
@@ -148,6 +189,7 @@ var Runner = (function (win) {
     return {
       run: run,
       cancel: cancel,
+      extract: extract,
       busy: function () { return tracker.current() !== 0; },
       mode: function () { return mode; }
     };

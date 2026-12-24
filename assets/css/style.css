@@ -43,6 +43,7 @@
   --hatch: #2e2e2e;
   --map-changed: #9a9a9a;
   --map-frame: #8c8c8c;
+  --backdrop: rgba(10, 10, 10, 0.6);
 }
 
 /* ===== Colors: light ===== */
@@ -82,6 +83,7 @@
   --hatch: #dedede;
   --map-changed: #6e6e6e;
   --map-frame: #767676;
+  --backdrop: rgba(30, 30, 30, 0.35);
 }
 
 
@@ -690,6 +692,63 @@ kbd {
 .chip-file.drop-target {
   border-color: var(--text-muted);
   text-decoration-color: currentColor;
+}
+
+/* A document's chip in the file bar: its extracted text. */
+.chip-action {
+  font-size: 0.8125rem;
+}
+
+/* The extracted text of a document, read-only. */
+.extracted {
+  width: min(60rem, 94vw);
+  height: min(46rem, 88vh);
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.75rem;
+}
+
+.extracted[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.extracted::backdrop {
+  background: var(--backdrop);
+}
+
+.extracted-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.extracted-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.extracted .note {
+  margin: 0;
+}
+
+.extracted textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 10rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
 }
 
 /* Asking before typed text is cleared (never a browser dialog). */

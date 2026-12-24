@@ -31,8 +31,12 @@ var App = (function (win) {
   // opened file) is also kept exactly, and used while the box still holds
   // it; typing in the box switches to what was typed.
   var exact = { a: null, b: null };
-  // The file each side was opened from: { name, size, encoding, bom, note, edited }.
+  // The file each side was opened from: { name, size, encoding, bom, note,
+  // edited }, or for a document { name, size, doc: true, label, note }.
   var files = { a: null, b: null };
+  // A Word or OpenDocument file's extracted text and paragraphs (Docs).
+  var docs = { a: null, b: null };
+  var opening = { a: 0, b: 0 }; // the newest file read on each side
   var status = $('status');
   var summary = $('summary');
   var announce = $('announce');
@@ -473,8 +477,10 @@ var App = (function (win) {
     ['a', 'b'].forEach(function (side) {
       var chip2 = $('chip-' + side);
       var t = compared ? compared[side] : textOf(side);
-      var parts = [files[side] ? files[side].name : t ? 'pasted' : 'empty', plural(lineCount(t), 'line', 'lines')];
-      if (files[side]) parts.push(files[side].encoding);
+      var d = docs[side];
+      var parts = [files[side] ? files[side].name : t ? 'pasted' : 'empty',
+        d ? (d.pages ? plural(d.pages, 'page', 'pages') : plural(d.paragraphs.length, 'paragraph', 'paragraphs')) : plural(lineCount(t), 'line', 'lines')];
+      if (files[side]) parts.push(d ? files[side].label : files[side].encoding);
       var label = chip2.querySelector('.chip-text') || doc.createElement('span');
       label.className = 'chip-text';
       label.textContent = '';
@@ -494,6 +500,20 @@ var App = (function (win) {
       label.appendChild(pick);
       label.appendChild(doc.createTextNode(' \u00b7 ' + parts.slice(1).join(' \u00b7 ')));
       if (!label.parentNode) chip2.insertBefore(label, chip2.firstChild);
+      // A document's chip offers its extracted text.
+      var action = chip2.querySelector('.chip-action');
+      if (d && !action) {
+        action = doc.createElement('button');
+        action.type = 'button';
+        action.className = 'link chip-action';
+        action.textContent = 'View extracted text';
+        action.setAttribute('data-doc-view', side);
+        action.setAttribute('aria-label', 'View the extracted text of the ' + (side === 'a' ? 'original' : 'changed') + ' document');
+        action.addEventListener('click', function () { viewExtracted(side); });
+        label.parentNode.insertBefore(action, label.nextSibling);
+      } else if (!d && action) {
+        action.remove();
+      }
     });
   }
 
@@ -501,8 +521,9 @@ var App = (function (win) {
   function updatePane(side) {
     var t = textOf(side);
     $('source-' + side).textContent = files[side] ? files[side].name + (files[side].edited ? ' (edited)' : '') : t ? 'pasted' : 'empty';
-    $('count-' + side).textContent = t ? plural(lineCount(t), 'line', 'lines') + ' \u00b7 ' + plural(t.length, 'character', 'characters') : '';
-    $('drop-' + side).hidden = !!t || big[side] !== null;
+    $('count-' + side).textContent = docs[side] ? plural(docs[side].paragraphs.length, 'paragraph', 'paragraphs')
+      : t ? plural(lineCount(t), 'line', 'lines') + ' \u00b7 ' + plural(t.length, 'character', 'characters') : '';
+    $('drop-' + side).hidden = !!t || big[side] !== null || !!docs[side];
   }
 
   var gutters = [];
@@ -540,6 +561,7 @@ var App = (function (win) {
   }
 
   function textOf(side) {
+    if (docs[side]) return docs[side].text;
     if (big[side] !== null) return big[side];
     var value = boxes[side].value;
     var kept = exact[side];
@@ -561,6 +583,8 @@ var App = (function (win) {
   }
 
   function setTextOnly(side, text, forceBox) {
+    docs[side] = null;
+    $('doc-' + side).hidden = true;
     var card = $('big-' + side);
     if (!forceBox && isLarge(text)) {
       big[side] = text;
@@ -575,6 +599,42 @@ var App = (function (win) {
       boxes[side].hidden = false;
       card.hidden = true;
     }
+  }
+
+  // Puts a document on one side: its text in memory, a card in the pane.
+  function setDoc(side, d) {
+    setTextOnly(side, '');
+    docs[side] = d;
+    boxes[side].hidden = true;
+    $('big-' + side).hidden = true;
+    var card = $('doc-' + side);
+    card.hidden = false;
+    card.querySelector('.doc-card-title').textContent = d.label;
+    card.querySelector('.doc-card-size').textContent = docSize(d);
+    updatePane(side);
+    if (gutters.length) refreshGutters();
+  }
+
+  // "12 pages · 340 paragraphs · 18,204 words"
+  function docSize(d) {
+    var words = (d.text.match(/\S+/g) || []).length;
+    var parts = [];
+    if (d.pages) parts.push(plural(d.pages, 'page', 'pages'));
+    parts.push(plural(d.paragraphs.length, 'paragraph', 'paragraphs'), plural(words, 'word', 'words'));
+    return parts.join(' \u00b7 ');
+  }
+
+  // Shows the extracted text of a side's document, read-only.
+  function viewExtracted(side) {
+    var d = docs[side];
+    if (!d) return;
+    var dialog = $('extracted');
+    $('extracted-title').textContent = 'Extracted text of ' + files[side].name;
+    $('extracted-text').value = d.text;
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+    $('extracted-text').focus();
+    $('extracted-text').setSelectionRange(0, 0);
   }
 
   // A paste that would make a text large goes to memory, not the box.
@@ -603,12 +663,13 @@ var App = (function (win) {
     var f = files[side];
     box.hidden = !f;
     note.hidden = !f || !f.note;
-    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f;
+    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f || !!f.doc;
     updatePane(side);
     if (!f) return;
+    note.textContent = f.note || '';
+    if (f.doc) { box.querySelector('.file-name').textContent = win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.label; return; }
     box.querySelector('.file-name').textContent = win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.encoding +
       (f.bom ? ' with byte order mark' : '') + (f.edited ? ' \u00b7 edited' : '');
-    note.textContent = f.note || '';
     doc.querySelector('[data-reopen="' + side + '"]').value = f.encoding;
   }
 
@@ -629,8 +690,11 @@ var App = (function (win) {
   // as it was and say why.
   function openFile(side, file) {
     var name = file.name || 'The file';
+    var ticket = ++opening[side];
     var refuse = function (why) {
-      say(name + ' ' + why + ', so it was not opened.');
+      if (ticket !== opening[side]) return;
+      // Messages that already say what to do end there.
+      say(name + ' ' + why + (/ again$/.test(why) ? '.' : ', so it was not opened.'));
     };
     if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return; }
     say('Opening ' + name + '\u2026');
@@ -641,7 +705,10 @@ var App = (function (win) {
       r.readAsArrayBuffer(file);
     });
     read.then(function (buffer) {
-      var out = win.TextFiles.decode(new Uint8Array(buffer));
+      if (ticket !== opening[side]) return;
+      var bytes = new Uint8Array(buffer);
+      if (win.Docs.kind(bytes)) { openDocument(side, name, file.size, bytes, ticket, refuse); return; }
+      var out = win.TextFiles.decode(bytes);
       if (!out.ok) { refuse(out.message); return; }
       files[side] = { name: name, size: file.size, bytes: new Uint8Array(buffer), encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
       setText(side, out.text);
@@ -651,6 +718,23 @@ var App = (function (win) {
       else onType();
     }, function () {
       refuse('could not be read');
+    });
+  }
+
+  // Reads a Word or OpenDocument file (in the worker when there is one).
+  // A refused file leaves the side as it was.
+  function openDocument(side, name, size, bytes, ticket, refuse) {
+    say('Reading ' + name + '\u2026');
+    runner.extract(bytes).then(function (d) {
+      if (ticket !== opening[side]) return;
+      files[side] = { name: name, size: size, doc: true, label: d.label, note: d.notes.join(' '), edited: false };
+      setDoc(side, d);
+      showFileInfo(side);
+      say('');
+      if (result || canAuto()) compare();
+      else onType();
+    }, function (e) {
+      refuse(e.message);
     });
   }
 
@@ -817,9 +901,11 @@ var App = (function (win) {
     say('Comparison cancelled.', true);
   });
   $('swap').addEventListener('click', function () {
-    var a = textOf('a');
-    setText('a', textOf('b'));
-    setText('b', a);
+    var sa = { text: textOf('a'), doc: docs.a };
+    var sb = { text: textOf('b'), doc: docs.b };
+    var place = function (side, x) { if (x.doc) setDoc(side, x.doc); else setText(side, x.text); };
+    place('a', sb);
+    place('b', sa);
     var f = files.a;
     files.a = files.b;
     files.b = f;
@@ -932,6 +1018,21 @@ var App = (function (win) {
       onType();
     });
   });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-doc-remove]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-doc-remove');
+      opening[side]++;
+      setText(side, '');
+      files[side] = null;
+      showFileInfo(side);
+      boxes[side].focus();
+      onType();
+    });
+  });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-doc-view]'), function (button) {
+    button.addEventListener('click', function () { viewExtracted(button.getAttribute('data-doc-view')); });
+  });
+  $('extracted-close').addEventListener('click', function () { $('extracted').close(); });
   $('options').addEventListener('change', onSettingChange);
   $('toolbar').addEventListener('change', onSettingChange);
   prev.addEventListener('click', function () { step(-1); });

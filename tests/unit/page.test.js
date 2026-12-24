@@ -53,7 +53,7 @@ test('scripts are plain, local and loaded in order', () => {
   for (const attrs of srcs) assert.ok(!/type=|async|defer/.test(attrs), attrs);
   const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
   assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/text-files.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
-    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
+    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/xml.js', 'assets/js/zip.js', 'assets/js/docs.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
     'assets/js/rows.js',
     'assets/js/view.js', 'assets/js/editor.js', 'assets/js/runner.js', 'assets/js/app.js']);
 });

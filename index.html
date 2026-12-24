@@ -78,7 +78,7 @@
           <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <div class="drop-hint" id="drop-a">
             <p class="drop-title">Paste text, or drop a file here</p>
-            <p class="note">Plain text files: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <p class="note">Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
             <button type="button" class="link" data-example>Try an example</button>
           </div>
           <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
@@ -87,6 +87,14 @@
             <div class="big-text-actions">
               <button type="button" class="button" data-big-edit="a">Edit in the box (may be slow)</button>
               <button type="button" class="button" data-big-remove="a">Remove</button>
+            </div>
+          </div>
+          <div class="big-text doc-card" id="doc-a" role="group" aria-label="Original document" hidden>
+            <p class="big-text-size doc-card-title"></p>
+            <p class="note doc-card-size"></p>
+            <div class="big-text-actions">
+              <button type="button" class="button" data-doc-view="a">View extracted text</button>
+              <button type="button" class="button" data-doc-remove="a">Remove</button>
             </div>
           </div>
         </div>
@@ -119,7 +127,7 @@
           <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <div class="drop-hint" id="drop-b">
             <p class="drop-title">Paste text, or drop a file here</p>
-            <p class="note">Plain text files: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <p class="note">Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
             <button type="button" class="link" data-example>Try an example</button>
           </div>
           <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
@@ -128,6 +136,14 @@
             <div class="big-text-actions">
               <button type="button" class="button" data-big-edit="b">Edit in the box (may be slow)</button>
               <button type="button" class="button" data-big-remove="b">Remove</button>
+            </div>
+          </div>
+          <div class="big-text doc-card" id="doc-b" role="group" aria-label="Changed document" hidden>
+            <p class="big-text-size doc-card-title"></p>
+            <p class="note doc-card-size"></p>
+            <div class="big-text-actions">
+              <button type="button" class="button" data-doc-view="b">View extracted text</button>
+              <button type="button" class="button" data-doc-remove="b">Remove</button>
             </div>
           </div>
         </div>
@@ -233,6 +249,15 @@
     </section>
   </main>
 
+  <dialog id="extracted" class="extracted" aria-labelledby="extracted-title">
+    <div class="extracted-head">
+      <h2 id="extracted-title">Extracted text</h2>
+      <button type="button" class="button" id="extracted-close">Close</button>
+    </div>
+    <p class="note" id="extracted-note">This is the text that is compared: one paragraph per line. Formatting, images, headers and footers are left out.</p>
+    <textarea id="extracted-text" readonly spellcheck="false" aria-labelledby="extracted-title" aria-describedby="extracted-note"></textarea>
+  </dialog>
+
   <footer class="site-footer">
     <p>Your texts and files stay on this device and are never stored. Only your settings are saved, in this browser.</p>
   </footer>
@@ -245,6 +270,9 @@
 <script src="assets/js/diff-inline.js"></script>
 <script src="assets/js/diff-moves.js"></script>
 <script src="assets/js/diff.js"></script>
+<script src="assets/js/xml.js"></script>
+<script src="assets/js/zip.js"></script>
+<script src="assets/js/docs.js"></script>
 <script src="assets/js/jobs.js"></script>
 <script src="assets/js/patch.js"></script>
 <script src="assets/js/invisible.js"></script>
