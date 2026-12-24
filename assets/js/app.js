@@ -416,6 +416,20 @@ var App = (function (win) {
     var note = box.querySelector('.file-note');
     note.textContent = f.note || '';
     note.hidden = !f.note;
+    box.querySelector('[data-reopen]').value = f.encoding;
+  }
+
+  // Decodes the same bytes again in the chosen encoding, for this file
+  // only (the choice is not saved), and compares again.
+  function reopen(side, encoding) {
+    var f = files[side];
+    if (!f || !f.bytes) return;
+    var out = win.TextFiles.decodeAs(f.bytes, encoding);
+    files[side] = { name: f.name, size: f.size, bytes: f.bytes, encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
+    setText(side, out.text);
+    showFileInfo(side);
+    if (result || canAuto()) compare();
+    else onType();
   }
 
   // Reads a file into one side. Binary or unreadable files leave the box
@@ -436,7 +450,7 @@ var App = (function (win) {
     read.then(function (buffer) {
       var out = win.TextFiles.decode(new Uint8Array(buffer));
       if (!out.ok) { refuse(out.message); return; }
-      files[side] = { name: name, size: file.size, encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
+      files[side] = { name: name, size: file.size, bytes: new Uint8Array(buffer), encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
       setText(side, out.text);
       showFileInfo(side);
       say('');
@@ -500,6 +514,9 @@ var App = (function (win) {
   });
 
   $('compare').addEventListener('click', compare);
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-reopen]'), function (select) {
+    select.addEventListener('change', function () { reopen(select.getAttribute('data-reopen'), select.value); });
+  });
   $('copy-patch').addEventListener('click', function () {
     var patch = makePatch();
     copyText(patch).then(function (ok) {

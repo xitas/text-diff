@@ -191,6 +191,28 @@
     try { return decodeWith(label, bytes, true); } catch (e) { return ''; }
   }
 
+  var LABELS = { 'UTF-8': 'utf-8', 'Windows-1252': 'windows-1252', 'UTF-16 LE': 'utf-16le', 'UTF-16 BE': 'utf-16be' };
+  var ENCODINGS = Object.keys(LABELS);
+
+  // Decodes the same bytes in a chosen encoding ("Reopen as"). A byte
+  // order mark that matches the encoding is still left out of the text;
+  // unreadable characters are still counted and noted.
+  function decodeAs(bytes, encoding) {
+    if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || []);
+    var label = LABELS[encoding];
+    if (!label) throw new Error('Unknown encoding: ' + encoding);
+    var bom = false;
+    var body = bytes;
+    if (label === 'utf-8' && startsWith(bytes, [0xef, 0xbb, 0xbf])) { bom = true; body = bytes.subarray(3); }
+    if (label === 'utf-16le' && startsWith(bytes, [0xff, 0xfe])) { bom = true; body = bytes.subarray(2); }
+    if (label === 'utf-16be' && startsWith(bytes, [0xfe, 0xff])) { bom = true; body = bytes.subarray(2); }
+    var text = decodeWith(label, body, false);
+    var unreadable = 0;
+    if (label === 'utf-8') unreadable = utf8Stats(body).broken;
+    else if (label !== 'windows-1252') unreadable = Math.max(0, countReplacement(text) - countReplacement(safeFatal(label, body)));
+    return result(text, encoding, bom, unreadable, 'Reopened as ' + encoding + '.');
+  }
+
   // "12 KB", "3.4 MB": a file size for people.
   function formatSize(n) {
     if (n < 1000) return n + (n === 1 ? ' byte' : ' bytes');
@@ -201,6 +223,8 @@
 
   return {
     decode: decode,
+    decodeAs: decodeAs,
+    ENCODINGS: ENCODINGS,
     formatSize: formatSize,
     MAX_BYTES: MAX_BYTES
   };

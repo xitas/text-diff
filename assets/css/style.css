@@ -251,6 +251,25 @@ textarea::placeholder {
   margin: 0;
 }
 
+/* Reopen the same file in another encoding. */
+.reopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+}
+
+.reopen select {
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  background: var(--button-bg);
+  color: var(--button-text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  font: inherit;
+}
+
 /* A file is being dragged over this box. */
 .panel.drop-target {
   outline: 2px dashed var(--focus);

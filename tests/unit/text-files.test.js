@@ -124,3 +124,22 @@ test('random bytes never throw and either decode or are refused', () => {
     assert.ok(out.ok ? typeof out.text === 'string' : out.reason === 'binary');
   }
 });
+
+test('reopening the same bytes in a chosen encoding', () => {
+  const b = Uint8Array.from([0x63, 0x61, 0x66, 0xc3, 0xa9, 0x0a]); // "café\n" in UTF-8
+  assert.deepEqual(F.ENCODINGS, ['UTF-8', 'Windows-1252', 'UTF-16 LE', 'UTF-16 BE']);
+  const w = F.decodeAs(b, 'Windows-1252');
+  assert.deepEqual([w.text, w.encoding, w.unreadable, w.note], ['caf\u00c3\u00a9\n', 'Windows-1252', 0, 'Reopened as Windows-1252.']);
+  const u = F.decodeAs(b, 'UTF-8');
+  assert.deepEqual([u.text, u.unreadable], ['caf\u00e9\n', 0]);
+  // Windows-1252 bytes reopened as UTF-8: the broken byte is counted.
+  const bad = F.decodeAs(Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x0a]), 'UTF-8');
+  assert.deepEqual([bad.text, bad.unreadable], ['caf\ufffd\n', 1]);
+  assert.match(bad.note, /^Reopened as UTF-8\. 1 character could not be read/);
+  // UTF-16 both ways, with and without a matching byte order mark.
+  const le = Uint8Array.from([0xff, 0xfe, 0x68, 0x00, 0x69, 0x00]);
+  assert.deepEqual([F.decodeAs(le, 'UTF-16 LE').text, F.decodeAs(le, 'UTF-16 LE').bom], ['hi', true]);
+  assert.equal(F.decodeAs(Uint8Array.from([0x00, 0x68, 0x00, 0x69]), 'UTF-16 BE').text, 'hi');
+  assert.equal(F.decodeAs(Uint8Array.from([0x68, 0x00, 0x69]), 'UTF-16 LE').unreadable, 1, 'an odd byte left over');
+  assert.throws(() => F.decodeAs(b, 'EBCDIC'), /Unknown encoding/);
+});

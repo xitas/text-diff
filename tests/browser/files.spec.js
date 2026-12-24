@@ -104,3 +104,23 @@ test('an opened file keeps its exact line endings, which the text box would lose
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect.poll(() => page.evaluate(() => App.state().compared.a)).toBe('one\ntwo\nx');
 });
+
+test('Reopen as decodes the same file in another encoding and compares again', async ({ page }) => {
+  await page.goto('./');
+  // UTF-8 bytes for "café" that are read correctly at first.
+  await openWithButton(page, 'a', file('menu.txt', Buffer.from('caf\u00e9 au lait\n', 'utf8')));
+  await page.locator('#text-b').fill('caf\u00e9 au lait\n');
+  await expect(page.locator('#summary')).toHaveText('The texts are identical');
+  const choice = page.getByLabel('Reopen the original file as');
+  await expect(choice).toHaveValue('UTF-8');
+  await choice.selectOption('Windows-1252');
+  await expect(page.locator('#text-a')).toHaveValue('caf\u00c3\u00a9 au lait\n');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('menu.txt \u00b7 14 bytes \u00b7 Windows-1252');
+  await expect(page.locator('#file-info-a .file-note')).toHaveText('Reopened as Windows-1252.');
+  await expect(page.locator('#summary')).toHaveText('1 changed');
+  await choice.selectOption('UTF-8');
+  await expect(page.locator('#text-a')).toHaveValue('caf\u00e9 au lait\n');
+  await expect(page.locator('#summary')).toHaveText('The texts are identical');
+  // The choice belongs to this file only and is not saved.
+  expect(await page.evaluate(() => localStorage.getItem('text-diff.settings') || '')).not.toContain('UTF');
+});
