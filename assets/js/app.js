@@ -18,10 +18,11 @@ var App = (function (win) {
   var textB = $('text-b');
   var boxes = { a: textA, b: textB };
 
-  // Texts over this size are kept in memory instead of the text box: a
-  // text box with tens of thousands of lines makes some browsers freeze.
-  var LARGE_LINES = 10000;
-  var LARGE_CHARS = 2000000;
+  // Texts over this size are kept in memory instead of the text box.
+  // Chromium's text boxes slow down sharply with length (both boxes at
+  // 2,000 lines take about 0.25 s to draw, at 10,000 lines about 5 s).
+  var LARGE_LINES = 2000;
+  var LARGE_CHARS = 200000;
   var big = { a: null, b: null };
   // The file each side was opened from: { name, size, encoding, bom, note, edited }.
   var files = { a: null, b: null };

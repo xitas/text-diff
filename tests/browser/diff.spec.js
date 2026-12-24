@@ -230,10 +230,7 @@ test('comparing while typing, the size limit, swap and clear', async ({ page }) 
   await expect((await showRow(page, 'three')).locator('.cell-left')).toContainText('three');
   // Large texts wait for the button.
   const big = 'line of text\n'.repeat(16000);
-  await page.locator('#text-a').evaluate((el, v) => {
-    el.value = v;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  }, big);
+  await page.evaluate((v) => App.setText('a', v), big);
   await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('#summary')).toContainText('removed');

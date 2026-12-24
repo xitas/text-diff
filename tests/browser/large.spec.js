@@ -99,3 +99,14 @@ test('a large paste is kept out of the text box', async ({ page, browserName }) 
   await expect(page.locator('#text-a')).toBeVisible();
   await expect(page.locator('#text-a')).toBeFocused();
 });
+
+test('up to 2,000 lines stay in the text box; more go to the card', async ({ page }) => {
+  await page.goto('./');
+  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n') + '\n';
+  await page.evaluate((t) => App.setText('a', t), lines(2000));
+  await expect(page.locator('#text-a')).toBeVisible();
+  await expect(page.locator('#big-a')).toBeHidden();
+  await page.evaluate((t) => App.setText('a', t), lines(2001));
+  await expect(page.locator('#text-a')).toBeHidden();
+  await expect(page.locator('#big-a .big-text-size')).toHaveText(/^Large text: 2,001 lines/);
+});
