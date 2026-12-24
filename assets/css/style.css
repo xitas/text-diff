@@ -626,8 +626,13 @@ kbd {
 
 .status {
   margin: 0.5rem 1.25rem 0;
-  min-height: 1.5em;
   color: var(--text-muted);
+}
+
+/* An empty status line takes no room (it stays in the page, so screen
+   readers still hear what it says next). */
+.status:empty {
+  margin: 0;
 }
 
 /* ===== Results ===== */
@@ -918,7 +923,8 @@ button.menu-item:hover {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: min(70vh, 48rem);
+  /* Fills the window below the toolbars, leaving room for the status bar. */
+  height: max(20rem, calc(100vh - 17.5rem));
   overflow-x: hidden;
   overflow-y: auto;
   font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
@@ -1072,7 +1078,8 @@ ins.word {
   font-size: 0.875rem;
 }
 
-.fold {
+.fold,
+.show-move {
   padding: 0;
   background: transparent;
   color: var(--text);
@@ -1117,6 +1124,16 @@ ins.word {
 
 .redline .para {
   margin: 0;
+}
+
+/* A removed word and its replacement sit apart, not run together. */
+.redline del.word {
+  margin-right: 0.25em;
+}
+
+.redline del.word,
+.redline ins.word {
+  padding: 0 0.125em;
 }
 
 .redline .box {
@@ -1307,8 +1324,26 @@ del {
 
 /* ===== Phone ===== */
 @media (max-width: 40rem) {
+  /* Logo, title and theme switch on one row; the pill below. */
   .site-header {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.25rem 0.5rem;
     padding: 0.5rem 0.75rem;
+  }
+
+  .brand {
+    display: contents;
+  }
+
+  .pill {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .theme-switch {
+    grid-row: 1;
+    grid-column: 3;
   }
 
   .pill {

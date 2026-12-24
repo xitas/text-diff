@@ -122,7 +122,7 @@ test('moved blocks are marked at both places and link to each other', async ({ p
     // A gray bar and the ↕ sign, not a new color.
     const moved = page.locator('#diff .moved').first();
     expect(await moved.evaluate((e) => getComputedStyle(e).boxShadow)).toMatch(/inset/);
-    await expect(moved.locator('.sign')).toHaveText('\u2195');
+    await expect(moved.locator('.sign')).toHaveText('\u2195\ufe0e');
   }
 });
 

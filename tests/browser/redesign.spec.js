@@ -23,7 +23,8 @@ test('start screen: example, Compare, the file bar, Edit texts and comparing aga
   await expect(page.locator('#chip-b .chip-text')).toHaveText(/^Changed \u00b7 pasted \u00b7 \d+ lines$/);
   // Counters, each with a label to read out, and the status bar.
   // The example shows every kind of change.
-  await expect(counters(page)).toHaveText(['+4', '\u22123', '~3', '\u21951']);
+  // (\ufe0e keeps ↕ a plain symbol rather than an emoji.)
+  await expect(counters(page)).toHaveText(['+4', '\u22123', '~3', '\u2195\ufe0e1']);
   await expect(counters(page).first()).toHaveAttribute('aria-label', '4 added lines');
   await expect(page.locator('#summary')).toHaveText('4 added \u00b7 3 removed \u00b7 3 changed \u00b7 1 moved');
   await expect(page.locator('#status-bar')).toContainText('typed text \u00b7 LF');

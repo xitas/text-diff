@@ -153,7 +153,7 @@ var DiffView = (function (win) {
         num.setAttribute('aria-hidden', 'true');
         target.appendChild(num);
       }
-      var sign = el('span', 'sign', entry.moveId ? '\u2195' : SIGNS[entry.kind]);
+      var sign = el('span', 'sign', entry.moveId ? '\u2195\ufe0e' : SIGNS[entry.kind]);
       sign.setAttribute('aria-hidden', 'true');
       target.appendChild(sign);
       var code = el('span', 'code');
@@ -273,7 +273,7 @@ var DiffView = (function (win) {
         e.classList.add(row.kind);
       } else if (row.redline === 'move') {
         var bar = el('div', 'move-bar');
-        var s2 = el('span', 'sign', '\u2195');
+        var s2 = el('span', 'sign', '\u2195\ufe0e');
         s2.setAttribute('aria-hidden', 'true');
         bar.appendChild(s2);
         var m = state.layout.moves[row.moveId];

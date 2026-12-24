@@ -2,7 +2,7 @@
 // Screenshots in both themes at desktop and phone width, taken in
 // Playwright's own Chromium (never the screen). Saved to screenshots/.
 //
-//   node tools/screenshots.js [views | files]
+//   node tools/screenshots.js [redesign | views | files] [outDir]
 //
 //   node tools/screenshots.js
 
@@ -17,7 +17,8 @@ const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, heig
 
 // Scenarios: 'views' (each view with a mix of changes) or 'files' (two
 // opened files: an encoding note, invisible differences, Show whitespace).
-const SCENARIO = process.argv[2] || 'views';
+const SCENARIO = process.argv[2] || 'redesign';
+const OUT_DIR = process.argv[3] ? path.resolve(process.argv[3]) : null;
 
 // A Windows-1252 file with CRLF endings and a no-break space, against a
 // UTF-8 file with a byte order mark, a Cyrillic look-alike and a typo fix.
@@ -44,13 +45,51 @@ async function files(page) {
   return 'files';
 }
 
+// The redesign: start screen, results side by side, Redline, and phone.
+const SHOTS = [
+  ['start', 'desktop', null],
+  ['results', 'desktop', 'split'],
+  ['redline', 'desktop', 'redline'],
+  ['phone-start', 'phone', null],
+  ['phone-results', 'phone', 'split'],
+];
+
+async function redesign(browser, url, out) {
+  for (const theme of ['dark', 'light']) {
+    for (const [label, size, view] of SHOTS) {
+      const context = await browser.newContext({ viewport: size === 'phone' ? { width: 390, height: 844 } : { width: 1280, height: 860 },
+        deviceScaleFactor: size === 'phone' ? 2 : 1, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await page.addInitScript(([t, v]) => {
+        localStorage.setItem('text-diff.theme', t);
+        localStorage.setItem('text-diff.settings', JSON.stringify({ view: v || 'split' }));
+      }, [theme, view]);
+      await page.goto(url);
+      await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+      if (view) {
+        await page.locator('#drop-a').getByRole('button', { name: 'Try an example' }).click();
+        await page.getByRole('button', { name: 'Compare', exact: true }).click();
+        await page.waitForFunction(() => !App.busy() && document.querySelector('#diff .row'));
+        if (view !== 'redline') await page.getByRole('button', { name: 'Next change' }).click();
+      }
+      await page.evaluate(() => document.fonts.ready);
+      const file = path.join(out, `${label}-${theme}.png`);
+      await page.screenshot({ path: file });
+      console.log(path.relative(process.cwd(), file));
+      await context.close();
+    }
+  }
+}
+
 (async () => {
-  fs.mkdirSync(OUT, { recursive: true });
+  const out = OUT_DIR || OUT;
+  fs.mkdirSync(out, { recursive: true });
   const server = createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}${BASE}`;
   const browser = await chromium.launch();
   try {
+    if (SCENARIO === 'redesign') { await redesign(browser, url, out); return; }
     for (const theme of ['dark', 'light']) {
       for (const [size, viewport] of Object.entries(SIZES)) {
         for (const view of SCENARIO === 'files' ? ['split'] : ['split', 'inline', 'changes']) {

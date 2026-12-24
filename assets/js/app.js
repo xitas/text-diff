@@ -187,7 +187,8 @@ var App = (function (win) {
     counters.replaceChildren.apply(counters, items.map(function (c) {
       var span = doc.createElement('span');
       span.className = 'count-' + c.kind;
-      span.textContent = c.text;
+      // \ufe0e keeps ↕ a plain symbol, not a colored emoji.
+      span.textContent = c.text.replace('\u2195', '\u2195\ufe0e');
       span.setAttribute('aria-label', c.label);
       span.setAttribute('title', c.label);
       span.setAttribute('role', 'img');
@@ -764,7 +765,7 @@ var App = (function (win) {
       showFileInfo('b');
       setText('a', EXAMPLE_A);
       setText('b', EXAMPLE_B);
-      say('An example is in both boxes. Press Compare to see the changes.');
+      say('An example is in both boxes. Press Compare to see the changes.', true);
       textA.focus();
     });
   });
