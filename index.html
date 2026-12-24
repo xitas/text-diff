@@ -73,12 +73,17 @@
           <input type="file" id="file-a" class="file-input" tabindex="-1" aria-hidden="true" hidden>
         </div>
         <p class="file-note note" id="file-note-a" hidden></p>
+        <div class="reading" id="reading-a" role="status" hidden>
+          <span class="reading-text"></span>
+          <progress max="1" aria-label="Reading the original PDF"></progress>
+          <button type="button" class="button small" data-read-cancel="a">Cancel</button>
+        </div>
         <div class="pane-body">
           <div class="gutter" id="gutter-a" aria-hidden="true"><div class="gutter-inner"></div></div>
-          <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <textarea id="text-a" dir="auto" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <div class="drop-hint" id="drop-a">
             <p class="drop-title">Paste text, or drop a file here</p>
-            <p class="note">Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <p class="note">PDF, Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
             <button type="button" class="link" data-example>Try an example</button>
           </div>
           <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
@@ -122,12 +127,17 @@
           <input type="file" id="file-b" class="file-input" tabindex="-1" aria-hidden="true" hidden>
         </div>
         <p class="file-note note" id="file-note-b" hidden></p>
+        <div class="reading" id="reading-b" role="status" hidden>
+          <span class="reading-text"></span>
+          <progress max="1" aria-label="Reading the changed PDF"></progress>
+          <button type="button" class="button small" data-read-cancel="b">Cancel</button>
+        </div>
         <div class="pane-body">
           <div class="gutter" id="gutter-b" aria-hidden="true"><div class="gutter-inner"></div></div>
-          <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <textarea id="text-b" dir="auto" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <div class="drop-hint" id="drop-b">
             <p class="drop-title">Paste text, or drop a file here</p>
-            <p class="note">Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <p class="note">PDF, Word (.docx), OpenDocument (.odt), and plain text: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
             <button type="button" class="link" data-example>Try an example</button>
           </div>
           <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
@@ -273,7 +283,7 @@
       <button type="button" class="button" id="extracted-close">Close</button>
     </div>
     <p class="note" id="extracted-note">This is the text that is compared: one paragraph per line. Formatting, images, headers and footers are left out.</p>
-    <textarea id="extracted-text" readonly spellcheck="false" aria-labelledby="extracted-title" aria-describedby="extracted-note"></textarea>
+    <textarea id="extracted-text" dir="auto" readonly spellcheck="false" aria-labelledby="extracted-title" aria-describedby="extracted-note"></textarea>
   </dialog>
 
   <footer class="site-footer">
@@ -291,6 +301,7 @@
 <script src="assets/js/xml.js"></script>
 <script src="assets/js/zip.js"></script>
 <script src="assets/js/docs.js"></script>
+<script src="assets/js/pdf-text.js"></script>
 <script src="assets/js/jobs.js"></script>
 <script src="assets/js/patch.js"></script>
 <script src="assets/js/invisible.js"></script>

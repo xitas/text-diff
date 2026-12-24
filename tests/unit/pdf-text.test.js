@@ -169,3 +169,11 @@ test('random damage to a PDF never escapes as anything but a refusal', async () 
     try { await extract(b); } catch (e) { assert.ok(e.refused, e.message); }
   }
 });
+
+test('a numbered heading at the top of every page is kept, not taken for a running header', async () => {
+  const blocks = Array.from({ length: 3 }, (_, i) => [{ h: `Part ${i + 1}` }, { p: 'The same paragraph text on every page of this document.' }, { pageBreak: true }]).flat();
+  const doc = await extract(B.document(blocks));
+  assert.deepEqual(doc.paragraphs.map((p) => `${p.kind} ${p.page}: ${p.text}`), [1, 2, 3].flatMap((n) => [
+    `heading ${n}: Part ${n}`, `normal ${n}: The same paragraph text on every page of this document.`,
+  ]));
+});

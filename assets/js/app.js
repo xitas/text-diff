@@ -456,7 +456,7 @@ var App = (function (win) {
     var metaA = comparedDocs.a && comparedDocs.a.paragraphs;
     var metaB = comparedDocs.b && comparedDocs.b.paragraphs;
     var items = win.Outline.changes(layout, metaA, metaB);
-    var exact = (comparedDocs.b && comparedDocs.b.pagesExact) ? comparedDocs.b : null;
+    var exact = comparedDocs.b && comparedDocs.b.pagesExact ? comparedDocs.b : comparedDocs.a && comparedDocs.a.pagesExact && !comparedDocs.b ? comparedDocs.a : null;
     var sum = win.Outline.summary(result, exact ? win.Outline.changedPages(items, exact.pages) : null);
     var counts = $('doc-counts');
     counts.replaceChildren();
@@ -502,8 +502,12 @@ var App = (function (win) {
       var loc = doc.createElement('span');
       loc.className = 'change-loc';
       loc.textContent = it.location.replace(/^Page (\d+)$/, 'p.$1');
+      loc.setAttribute('dir', 'auto');
+      var from = comparedDocs[it.side];
+      if (/^Page /.test(it.location) && from && from.pageSource === 'word') loc.title = 'Page as last laid out by Word';
       var label = doc.createElement('span');
       label.className = 'change-label';
+      label.setAttribute('dir', 'auto');
       label.textContent = it.label;
       b.appendChild(sign);
       b.appendChild(loc);
@@ -854,6 +858,7 @@ var App = (function (win) {
     read.then(function (buffer) {
       if (ticket !== opening[side]) return;
       var bytes = new Uint8Array(buffer);
+      if (win.PdfText.isPdf(bytes)) { openPdf(side, name, file.size, bytes, ticket, refuse); return; }
       if (win.Docs.kind(bytes)) { openDocument(side, name, file.size, bytes, ticket, refuse); return; }
       var out = win.TextFiles.decode(bytes);
       if (!out.ok) { refuse(out.message); return; }
@@ -865,6 +870,42 @@ var App = (function (win) {
       else onType();
     }, function () {
       refuse('could not be read');
+    });
+  }
+
+  // Reads a PDF in a worker of its own, with progress per page and Cancel
+  // in the pane. The side keeps what it had until the PDF has been read.
+  var pdfReads = { a: null, b: null };
+  var lastPdfMode = ''; // where the last PDF was read: worker, blob-worker or page
+  function openPdf(side, name, size, bytes, ticket, refuse) {
+    if (pdfReads[side]) pdfReads[side].cancel();
+    var box = $('reading-' + side);
+    var text = box.querySelector('.reading-text');
+    var bar = box.querySelector('progress');
+    say('');
+    text.textContent = 'Reading ' + name + '\u2026';
+    bar.removeAttribute('value');
+    box.hidden = false;
+    var job = win.Runner.readPdf(bytes, function (done, total) {
+      if (ticket !== opening[side]) return;
+      text.textContent = 'Reading ' + name + ': page ' + Math.min(done + 1, total) + ' of ' + total;
+      bar.value = total ? done / total : 0;
+    });
+    job.name = name;
+    pdfReads[side] = job;
+    job.promise.then(function (d) {
+      lastPdfMode = job.mode();
+      if (pdfReads[side] === job) { pdfReads[side] = null; box.hidden = true; }
+      if (ticket !== opening[side]) return;
+      files[side] = { name: name, size: size, doc: true, label: d.label, note: d.notes.join(' '), edited: false };
+      setDoc(side, d);
+      showFileInfo(side);
+      if (result || canAuto()) compare();
+      else onType();
+    }, function (e) {
+      if (pdfReads[side] === job) { pdfReads[side] = null; box.hidden = true; }
+      if (e.cancelled) { if (ticket === opening[side]) say('Reading ' + name + ' was cancelled.'); return; }
+      refuse(e.message);
     });
   }
 
@@ -1064,6 +1105,7 @@ var App = (function (win) {
   });
   // Empties both sides (stopping any comparison) and shows the start screen.
   function clearAll() {
+    ['a', 'b'].forEach(function (side) { opening[side]++; if (pdfReads[side]) pdfReads[side].cancel(); });
     setText('a', '');
     setText('b', '');
     files.a = files.b = null;
@@ -1177,6 +1219,12 @@ var App = (function (win) {
       onType();
     });
   });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-read-cancel]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-read-cancel');
+      if (pdfReads[side]) pdfReads[side].cancel();
+    });
+  });
   Array.prototype.forEach.call(doc.querySelectorAll('[data-doc-view]'), function (button) {
     button.addEventListener('click', function () { viewExtracted(button.getAttribute('data-doc-view')); });
   });
@@ -1239,6 +1287,7 @@ var App = (function (win) {
     setText: function (side, text) { setText(side, String(text)); onType(); },
     files: function () { return { a: files.a, b: files.b }; },
     screen: function () { return app.getAttribute('data-screen'); },
+    pdfReader: function () { return lastPdfMode; },
     state: function () {
       return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
     }

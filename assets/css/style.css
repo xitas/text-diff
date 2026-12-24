@@ -464,6 +464,11 @@ main {
   border-right: 1px solid var(--line);
 }
 
+/* No line numbers beside a document or large-text card. */
+.pane-body:has(> textarea[hidden]) .gutter {
+  display: none;
+}
+
 .gutter-inner div {
   padding-right: 0.625rem;
 }
@@ -529,6 +534,24 @@ textarea::placeholder {
 }
 
 /* A large text kept in memory instead of the text box. */
+/* Reading a PDF: progress and Cancel in the pane. */
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.reading progress {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  accent-color: var(--text);
+}
+
 .big-text {
   flex: 1;
   padding: 1rem;

@@ -176,9 +176,22 @@
 
   // ---------- Headers, footers and page numbers ----------
 
+  // The top and bottom margins, where running headers and footers sit.
   function zoneOf(seg, page) {
     var h = page.height || 792;
-    return seg.y < 0.1 * h ? 'top' : seg.y > 0.9 * h ? 'bottom' : '';
+    return seg.y < 0.08 * h ? 'top' : seg.y > 0.92 * h ? 'bottom' : '';
+  }
+
+  // The size of most of the text.
+  function bodySize(pages) {
+    var sizes = {};
+    pages.forEach(function (p) {
+      p.segments.forEach(function (s) { sizes[s.size.toFixed(1)] = (sizes[s.size.toFixed(1)] || 0) + s.text.length; });
+    });
+    var body = 0;
+    var most = -1;
+    Object.keys(sizes).forEach(function (k) { if (sizes[k] > most) { most = sizes[k]; body = Number(k); } });
+    return body;
   }
 
   function keyOf(text) {
@@ -186,13 +199,15 @@
   }
 
   // Drops page numbers, and headers and footers repeated on most pages.
-  function dropFurniture(pages) {
+  // Larger text (a heading at the top of each page) is never dropped.
+  function dropFurniture(pages, body) {
     var counts = {};
+    var small = function (s) { return s.size <= body * 1.05; };
     pages.forEach(function (p) {
       var seen = {};
       p.segments.forEach(function (s) {
         var z = zoneOf(s, p);
-        if (!z) return;
+        if (!z || !small(s)) return;
         var k = z + '|' + keyOf(s.text);
         if (!seen[k]) { seen[k] = true; counts[k] = (counts[k] || 0) + 1; }
       });
@@ -202,7 +217,7 @@
     pages.forEach(function (p) {
       p.segments = p.segments.filter(function (s) {
         var z = zoneOf(s, p);
-        if (!z) return true;
+        if (!z || !small(s)) return true;
         if (PAGE_NUMBER.test(s.text) || counts[z + '|' + keyOf(s.text)] >= need) { dropped++; return false; }
         return true;
       });
@@ -284,7 +299,7 @@
 
   function paragraphs(pages) {
     var all = pages.map(function (p, i) { return { width: p.width, height: p.height, number: i + 1, segments: segmentsOf(p) }; });
-    var dropped = dropFurniture(all);
+    var dropped = dropFurniture(all, bodySize(all));
     var out = [];
     var sizes = {};
     // The usual distance between lines, over the whole document.
@@ -492,7 +507,47 @@
     return { width: vp.width, height: vp.height, items: items };
   }
 
+  // Serves PDF reads inside a Web Worker (the file worker and the Blob
+  // worker share it). scope: the worker's self. Factory: PdfjsFactory.
+  // Messages in:  { type: 'read', bytes }, { type: 'cmap', name, data | error }
+  // Messages out: { type: 'pdf-progress', done, total }, { type: 'pdf', doc },
+  //               { type: 'pdf-error', message, refused },
+  //               { type: 'cmap-request', name }
+  // pdf.js's own worker code also listens on the scope; it ignores these.
+  function serve(scope, Factory) {
+    var lib = null;
+    var waits = {};
+    scope.addEventListener('message', function (e) {
+      var m = e.data;
+      if (!m || typeof m !== 'object') return;
+      if (m.type === 'cmap' && waits[m.name]) {
+        var w = waits[m.name];
+        delete waits[m.name];
+        if (m.data) w.resolve(m.data);
+        else w.reject(new Error('not available'));
+        return;
+      }
+      if (m.type !== 'read' || !ArrayBuffer.isView(m.bytes)) return;
+      lib = lib || Factory();
+      extract(lib, m.bytes, {
+        progress: function (done, total) { scope.postMessage({ type: 'pdf-progress', done: done, total: total }); },
+        cmap: function (name) {
+          return new Promise(function (resolve, reject) {
+            waits[name] = { resolve: resolve, reject: reject };
+            scope.postMessage({ type: 'cmap-request', name: name });
+          });
+        }
+      }).then(function (doc) {
+        scope.postMessage({ type: 'pdf', doc: doc });
+      }, function (err) {
+        scope.postMessage({ type: 'pdf-error', message: String(err && err.message || err), refused: !!(err && err.refused) });
+      });
+    });
+    scope.postMessage({ type: 'pdf-ready' });
+  }
+
   return {
+    serve: serve,
     extract: extract,
     paragraphs: paragraphs,
     isPdf: isPdf,
