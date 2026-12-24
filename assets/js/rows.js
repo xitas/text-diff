@@ -140,7 +140,8 @@
     return 'f' + line.a + ':' + line.b;
   }
 
-  // Lays out a result for one view. options: { context, expanded (Set) }.
+  // Lays out a result for one view. options: { context, expanded (Set),
+  // lines (Redline: every line is a paragraph, as in documents) }.
   // Returns { rows, changes: [{ first, last }], moves: { id: { from, to } } }.
   function layout(result, view, options) {
     options = options || {};
@@ -227,8 +228,17 @@
     return ids;
   }
 
+  // Each non-blank line its own paragraph: documents, whose lines already
+  // are paragraphs.
+  function lineParagraphs(texts) {
+    var ids = new Int32Array(texts.length);
+    var id = -1;
+    for (var i = 0; i < texts.length; i++) ids[i] = texts[i].trim() === '' ? -1 : ++id;
+    return ids;
+  }
+
   // Paragraph numbers for both texts, rebuilt from the ops.
-  function sideParagraphs(ops) {
+  function sideParagraphs(ops, byLine) {
     var a = [];
     var b = [];
     for (var k = 0; k < ops.length; k++) {
@@ -238,15 +248,16 @@
     }
     for (var x = 0; x < a.length; x++) if (a[x] === undefined) a[x] = '';
     for (var y = 0; y < b.length; y++) if (b[y] === undefined) b[y] = '';
-    return { a: paragraphs(a), b: paragraphs(b) };
+    var of = byLine ? lineParagraphs : paragraphs;
+    return { a: of(a), b: of(b) };
   }
 
   // Splits the result into units, in order: moved blocks, and paragraphs
   // made of the lines linked to one paragraph of text A or of text B. A
   // paragraph whose lines were rewritten in place stays one unit.
-  function redlineUnits(result) {
+  function redlineUnits(result, byLine) {
     var ops = result.ops;
-    var ids = sideParagraphs(ops);
+    var ids = sideParagraphs(ops, byLine);
     var units = [];
     var cur = null;
     var change = -1;
@@ -329,7 +340,7 @@
   function redlineLayout(result, options) {
     var context = typeof options.context === 'number' && options.context >= 0 ? options.context : 3;
     var expanded = options.expanded || new Set();
-    var units = redlineUnits(result);
+    var units = redlineUnits(result, !!options.lines);
     var rows = [];
     var changes = [];
     var lastDiff = -2; // last diff change in the rows so far
