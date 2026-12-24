@@ -92,11 +92,13 @@ test('a large paste is kept out of the text box', async ({ page, browserName }) 
   }, [big, browserName === 'chromium']);
   await expect(page.locator('#text-a')).toBeHidden();
   await expect(page.locator('#big-a .big-text-size')).toHaveText(/^Large text: 20,000 lines, \d{3} thousand characters$/);
-  await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.locator('#text-b').fill('pasted line 1\n');
   await compareNow(page);
   await expect(page.locator('#summary')).toHaveText('19999 removed');
+  // After that, edits to large texts wait for Compare.
   await editTexts(page);
+  await page.locator('#text-b').fill('pasted line 2\n');
+  await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.locator('#big-a').getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('#text-a')).toBeVisible();
   await expect(page.locator('#text-a')).toBeFocused();

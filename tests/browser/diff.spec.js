@@ -240,14 +240,45 @@ test('options panel: folded, remembered, and applied', async ({ page }) => {
   await expect(page.locator('input[name=view][value=changes]')).toBeChecked();
 });
 
-test('comparing while typing, the size limit, swap and clear', async ({ page }) => {
+// Before the first Compare, and after Clear, there are no results, whatever
+// is typed, swapped or set. A fake clock runs past the typing delay at once.
+test('no results before the first Compare or after Clear', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./');
+  const noResult = async () => {
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => App.state().result)).toBeNull();
+    await expect(page.locator('#results')).toBeHidden();
+    await expect(page.locator('#summary')).toHaveText('');
+  };
+  await page.locator('#text-a').fill('one\ntwo\n');
+  await page.locator('#text-b').fill('one\nthree\n');
+  await page.getByRole('button', { name: 'Swap sides' }).click();
+  await openOptions(page);
+  await page.getByLabel('Upper and lower case').check();
+  await noResult();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  await editTexts(page);
+  await page.getByRole('button', { name: 'Clear both' }).click();
+  await page.locator('#text-a').fill('x\n');
+  await page.locator('#text-b').fill('y\n');
+  await noResult();
+});
+
+test('comparing while typing after Compare, the size limit, swap and clear', async ({ page }) => {
   await page.goto('./');
   await page.locator('#text-a').fill('one\ntwo\n');
   await page.locator('#text-b').fill('one\nthree\n');
-  // No button press: the result follows typing.
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  // After it, Edit texts and typing update the result with no button press.
+  await editTexts(page);
+  await page.locator('#text-b').fill('one\nthree\nfour\n');
+  await expect(page.locator('#summary')).toHaveText('2 added \u00b7 1 removed');
+  await expect(page.locator('#results')).toBeVisible();
   await page.getByRole('button', { name: 'Swap sides' }).click();
-  await expect(page.locator('#text-a')).toHaveValue('one\nthree\n');
+  await expect(page.locator('#text-a')).toHaveValue('one\nthree\nfour\n');
   await expect((await showRow(page, 'three')).locator('.cell-left')).toContainText('three');
   // Large texts wait for the button.
   const big = 'line of text\n'.repeat(16000);
@@ -255,6 +286,7 @@ test('comparing while typing, the size limit, swap and clear', async ({ page }) 
   await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await expect(page.locator('#summary')).toContainText('removed');
+  // Clear returns to the start screen with no results.
   await editTexts(page);
   await page.getByRole('button', { name: 'Clear both' }).click();
   await expect(page.locator('#text-a')).toHaveValue('');

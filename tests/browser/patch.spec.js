@@ -7,7 +7,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { test, expect } = require('@playwright/test');
 const { applyPatch } = require('../helpers/apply-patch.js');
-const { openMenu } = require('./helpers.js');
+const { openMenu, compareNow } = require('./helpers.js');
 
 async function download(page) {
   await openMenu(page);
@@ -27,6 +27,7 @@ test('Download patch for typed texts gives a standard patch that applies', async
   await page.goto('./');
   await page.locator('#text-a').fill('one\ntwo\nthree\n');
   await page.locator('#text-b').fill('one\n2\nthree');
+  await compareNow(page);
   await expect(page.locator('#summary')).not.toHaveText('');
   const { name, text } = await download(page);
   expect(name).toBe('changes.patch');
@@ -43,6 +44,7 @@ test('Copy patch puts the same patch on the clipboard', async ({ page }) => {
   await page.goto('./');
   await page.locator('#text-a').fill('alpha\nbeta\n');
   await page.locator('#text-b').fill('alpha\ngamma\n');
+  await compareNow(page);
   await expect(page.locator('#summary')).not.toHaveText('');
   await openMenu(page);
   await page.getByRole('button', { name: 'Copy patch' }).click();
@@ -58,6 +60,7 @@ test('files: names in the headers, CRLF kept, a note for hidden differences, and
   await page.goto('./');
   await openFile(page, 'a', 'report.txt', a);
   await openFile(page, 'b', 'report.txt', b);
+  await compareNow(page);
   // The view (line endings treated the same) shows one change...
   await expect(page.locator('#summary')).toHaveText('1 changed');
   // ...but the patch describes the exact texts, and says so.
@@ -83,6 +86,7 @@ test('identical texts: no patch, and the buttons say so', async ({ page }) => {
   await page.goto('./');
   await page.locator('#text-a').fill('same\n');
   await page.locator('#text-b').fill('same\n');
+  await compareNow(page);
   await expect(page.locator('#summary')).toHaveText('The texts are identical');
   await openMenu(page);
   await expect(page.getByRole('button', { name: 'Download patch' })).toBeDisabled();

@@ -2,6 +2,7 @@
 // Opening and dropping text files: name, size and encoding, notes, and
 // refusing binary files.
 const { test, expect } = require('@playwright/test');
+const { compareThenEdit } = require('./helpers.js');
 
 const file = (name, bytes, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(bytes) });
 
@@ -37,6 +38,7 @@ test('Open file reads a UTF-8 file and shows its name, size and encoding', async
   await expect(page.locator('#text-b')).toHaveValue('first line\nthird line\n');
   await expect(page.locator('#source-b')).toHaveText('bom.txt');
   await expect(page.locator('#file-info-b .file-name')).toHaveText('25 bytes \u00b7 UTF-8 with byte order mark');
+  await compareThenEdit(page);
   await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
   // Typing marks the file as edited.
   await page.locator('#text-a').press('End');
@@ -102,6 +104,7 @@ test('an opened file keeps its exact line endings, which the text box would lose
   await page.goto('./');
   await openWithButton(page, 'a', file('windows.txt', 'one\r\ntwo\r\n'));
   await openWithButton(page, 'b', file('mac.txt', 'one\rtwo\r'));
+  await compareThenEdit(page);
   await expect(page.locator('#summary')).toHaveText('The texts are identical except for ignored differences');
   expect(await page.evaluate(() => App.state().compared)).toEqual({ a: 'one\r\ntwo\r\n', b: 'one\rtwo\r' });
   // Typing replaces the kept text with what the box holds.
@@ -116,6 +119,7 @@ test('Reopen as decodes the same file in another encoding and compares again', a
   // UTF-8 bytes for "café" that are read correctly at first.
   await openWithButton(page, 'a', file('menu.txt', Buffer.from('caf\u00e9 au lait\n', 'utf8')));
   await page.locator('#text-b').fill('caf\u00e9 au lait\n');
+  await compareThenEdit(page);
   await expect(page.locator('#summary')).toHaveText('The texts are identical');
   const choice = page.getByLabel('Reopen the original file as');
   await expect(choice).toHaveValue('UTF-8');

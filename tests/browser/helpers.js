@@ -88,6 +88,14 @@ async function compareNow(page) {
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
 }
 
+// Presses Compare, then Edit texts: the panes stay open and the results
+// below them follow every edit from then on.
+async function compareThenEdit(page) {
+  await compareNow(page);
+  await expect(page.locator('#results')).toBeVisible();
+  await editTexts(page);
+}
+
 // Opens the ⋯ menu of less-used actions.
 async function openMenu(page) {
   if (await page.locator('#more-menu').isHidden()) await page.getByRole('button', { name: 'More actions' }).click();
@@ -158,6 +166,6 @@ function showFold(page, n = 0) {
 }
 
 module.exports = {
-  FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose, editTexts, openMenu, openOptions, compareNow,
+  FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose, editTexts, openMenu, openOptions, compareNow, compareThenEdit,
   layoutModel, foldCounts, showRow, showFold,
 };

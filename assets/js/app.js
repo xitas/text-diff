@@ -131,8 +131,16 @@ var App = (function (win) {
 
   // ---------- Comparing ----------
 
-  function canAuto() {
+  // Results show only after the first Compare; from then on (until Clear)
+  // edits to small texts update them by themselves.
+  var live = false;
+
+  function small() {
     return textOf('a').length + textOf('b').length <= AUTO_LIMIT;
+  }
+
+  function canAuto() {
+    return live && small();
   }
 
   function effectiveView() {
@@ -391,6 +399,7 @@ var App = (function (win) {
 
   function reset() {
     cancelRun();
+    live = false;
     result = null;
     layout = null;
     current = -1;
@@ -441,6 +450,7 @@ var App = (function (win) {
   // Compare and show the results (the Compare button, Ctrl+Enter).
   function compareAndShow() {
     if (!textOf('a') && !textOf('b')) { say('Paste or open a text on each side first.'); return; }
+    live = true;
     compare();
     setScreen('results');
     setTab('result');
@@ -498,7 +508,8 @@ var App = (function (win) {
 
   function onType() {
     win.clearTimeout(timer);
-    if (canAuto()) {
+    if (!live) return;
+    if (small()) {
       clearComparing();
       timer = win.setTimeout(compare, AUTO_DELAY);
     } else {

@@ -2,7 +2,7 @@
 // Invisible differences: the notes, and Show whitespace (symbols drawn
 // without changing what is copied).
 const { test, expect } = require('@playwright/test');
-const { showRow, openMenu, editTexts } = require('./helpers.js');
+const { showRow, openMenu, editTexts, compareThenEdit, compareNow } = require('./helpers.js');
 
 async function openFile(page, side, name, content) {
   const chooser = page.waitForEvent('filechooser');
@@ -16,6 +16,7 @@ test('texts that look the same: the notes say exactly how they differ', async ({
   await page.goto('./');
   await openFile(page, 'a', 'a.txt', 'Total: 10\u00a0km\r\nname: paypal\r\nend \r\ncaf\u00e9\r\n');
   await openFile(page, 'b', 'b.txt', '\ufeffTotal: 10 km\nname: p\u0430yp\u0430l\nend\ncafe\u0301\n');
+  await compareNow(page);
   // A chip counts them and opens the notes.
   const chip = page.locator('#invisible-chip');
   await expect(chip).toHaveText('6 invisible differences');
@@ -38,6 +39,7 @@ test('typed texts: zero-width characters and tabs; no notes when there is nothin
   await page.goto('./');
   await page.locator('#text-a').fill('pass\u200bword\n\tindented\n');
   await page.locator('#text-b').fill('password\n    indented\n');
+  await compareThenEdit(page);
   await expect(notes(page)).toHaveText([
     'Tabs and spaces differ on 1 line (line 2).',
     'Invisible characters differ on 1 line (line 1): zero width space (U+200B).',
@@ -52,6 +54,7 @@ test('Show whitespace draws symbols, keeps emoji whole, and copying is unchanged
   await page.goto('./');
   await openFile(page, 'a', 'a.txt', 'a b\tc\u00a0d\u200be 👨‍👩‍👧\r\nnext line\r\n');
   await openFile(page, 'b', 'b.txt', 'a b\tc d\n');
+  await compareNow(page);
   await expect(page.locator('#diff .ws')).toHaveCount(0);
   await openMenu(page);
   await page.getByLabel('Show whitespace').check();

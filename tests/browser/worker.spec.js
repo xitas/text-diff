@@ -58,6 +58,7 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
     test('Cancel stops the comparison and keeps the previous result', async ({ page }) => {
       await page.locator('#text-a').fill('one\n');
       await page.locator('#text-b').fill('two\n');
+      await compareNow(page);
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
       await load(page, SLOW.a, SLOW.b);
       await compareNow(page);

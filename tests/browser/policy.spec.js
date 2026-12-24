@@ -29,6 +29,7 @@ for (const [way, url] of WAYS) {
       await expect(page.locator('#empty')).toHaveText('Results will appear here.');
       await page.locator('#text-a').fill('one\n');
       await page.locator('#text-b').fill('two\n');
+      await page.getByRole('button', { name: 'Compare' }).click();
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
       // File URLs compare without case: Windows drive letters vary (E: / e:).
       const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '').toLowerCase();
