@@ -133,3 +133,25 @@ test('random damage to a document never escapes as anything but a refusal', asyn
     try { await extract(b); } catch (e) { assert.ok(e.refused, e.message); }
   }
 });
+
+test('Word\u2019s last-rendered page markers give the pages, and win over explicit breaks', async () => {
+  const doc = await extract(build.docx([
+    { h: 1, text: 'One' },
+    { p: 'Text on page one.' },
+    { p: [{ rendered: true }, 'Starts page two.'] },
+    { p: ['Ends page two, ', { rendered: true }, 'goes on to page three.'] },
+    { table: [['Cell on page three', 'x']] },
+    { pageBreak: true }, // an explicit break: ignored, as the markers say more
+    { p: 'Still page three by the markers.' },
+  ]));
+  assert.equal(doc.pageSource, 'word');
+  assert.equal(doc.pages, 3);
+  assert.deepEqual(doc.paragraphs.map((p) => [p.page, p.text]), [
+    [1, 'One'], [1, 'Text on page one.'], [2, 'Starts page two.'], [2, 'Ends page two, goes on to page three.'],
+    [3, 'Cell on page three'], [3, 'x'], [3, 'Still page three by the markers.'],
+  ]);
+  // Explicit breaks only: 'breaks'; neither: no pages.
+  assert.equal((await extract(read('features.docx'))).pageSource, 'breaks');
+  assert.equal((await extract(build.docx([{ p: 'x' }]))).pageSource, '');
+  assert.equal((await extract(read('features.odt'))).pageSource, 'breaks');
+});

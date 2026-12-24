@@ -6,7 +6,9 @@
 //   { h: level, text }                 a heading
 //   { p: text | runs }                 a paragraph; runs: [{ t }, { ins },
 //                                      { del }, { fn: note text },
-//                                      { comment: text }, { tab: true }]
+//                                      { comment: text }, { tab: true },
+//                                      { rendered: true } (Word's marker of
+//                                      where a page broke when laid out)]
 //   { li: text, list: 'bullet' | 'number', lvl: 0 }  a list item
 //   { table: [['a', 'b'], ['c', 'd']] }
 //   { pageBreak: true }
@@ -30,6 +32,7 @@ function docx(blocks, opts = {}) {
   const run = (r) => {
     if (r.t !== undefined) return `<w:r${opts.heavy ? HEAVY : '>'}<w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
     if (r.tab) return '<w:r><w:tab/></w:r>';
+    if (r.rendered) return '<w:r><w:lastRenderedPageBreak/></w:r>';
     if (r.ins !== undefined) return `<w:ins w:id="9${notes.length}" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:t xml:space="preserve">${esc(r.ins)}</w:t></w:r></w:ins>`;
     if (r.del !== undefined) return `<w:del w:id="8${notes.length}" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:delText xml:space="preserve">${esc(r.del)}</w:delText></w:r></w:del>`;
     if (r.fn !== undefined) { notes.push(r.fn); return `<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="${notes.length}"/></w:r>`; }

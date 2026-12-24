@@ -11,9 +11,11 @@
  * paragraphs: [{ text, kind: 'heading' | 'list' | 'table' | 'note' |
  *   'normal', level (heading or list level), marker (list or note mark,
  *   shown but not compared), table, row, cell (1-based, for table
- *   cells: one paragraph per cell, row by row), page (when the file has
- *   explicit page breaks, else 0), heading (index of the nearest heading
- *   at or before it, or -1) }.
+ *   cells: one paragraph per cell, row by row), page (else 0), heading
+ *   (index of the nearest heading at or before it, or -1) }.
+ * Pages come from Word's markers of where pages broke when it last laid
+ * the file out (pageSource 'word'), else from explicit page breaks
+ * ('breaks'); with neither, page is 0 and pageSource ''.
  * text: the paragraphs one per line, which is what is compared.
  * pages: the number of pages the explicit breaks make, or 0 when the file
  * has none. notes: sentences for the file note (tracked changes read as
@@ -140,13 +142,14 @@
       notes.forEach(function (n) { all.push(n); });
     }
     var heading = -1;
-    var pages = flags.breaks ? flags.breaks + 1 : 0;
+    var rendered = flags.rendered > 0;
+    var pages = rendered ? flags.rendered + 1 : flags.breaks ? flags.breaks + 1 : 0;
     var out = [];
     for (var i = 0; i < all.length; i++) {
       var p = all[i];
       var q = {
         text: p.text, kind: p.kind || 'normal', level: p.level || 0, marker: p.marker || '',
-        table: p.table || 0, row: p.row || 0, cell: p.cell || 0, page: pages ? p.page || 0 : 0, heading: -1
+        table: p.table || 0, row: p.row || 0, cell: p.cell || 0, page: pages ? (rendered ? p.rpage : p.page) || 0 : 0, heading: -1
       };
       if (q.kind === 'heading') heading = out.length;
       q.heading = heading;
@@ -162,6 +165,7 @@
       paragraphs: out,
       text: out.map(function (x) { return x.text; }).join('\n') + (out.length ? '\n' : ''),
       pages: pages,
+      pageSource: rendered ? 'word' : pages ? 'breaks' : '',
       notes: said
     };
   }
@@ -289,6 +293,7 @@
     var counters = {};
     var paras = [];
     var page = 1;
+    var rpage = 1; // by Word's last-rendered page markers
     var tables = 0;
     var noteRefs = [];
     var merge = ''; // text of a paragraph whose mark was deleted
@@ -324,6 +329,10 @@
           case 'w:cr': ctx.text.push(' '); break;
           case 'w:noBreakHyphen': ctx.text.push('-'); break;
           case 'w:softHyphen': break;
+          case 'w:lastRenderedPageBreak':
+            if (ctx.text.join('').trim() === '') ctx.renderedBefore = true;
+            else ctx.renderedAfter++;
+            break;
           case 'w:br':
             if (c.attrs['w:type'] === 'page') {
               if (ctx.text.join('').trim() === '') ctx.breakBefore = true;
@@ -357,8 +366,12 @@
     function paragraph(p, out, inCell) {
       var ppr = child(p, 'w:pPr');
       var styleId = attr(child(ppr, 'w:pStyle'), 'w:val');
-      var ctx = { text: [], boxes: [], breakBefore: false, breakAfter: false };
+      var ctx = { text: [], boxes: [], breakBefore: false, breakAfter: false, renderedBefore: false, renderedAfter: 0 };
       var text = paragraphText(p, ctx);
+      if (ctx.renderedBefore && (paras.length || inCell)) { rpage++; flags.rendered++; }
+      var startR = rpage;
+      rpage += ctx.renderedAfter;
+      flags.rendered += ctx.renderedAfter;
       if (!inCell) {
         var before = onOff(child(ppr, 'w:pageBreakBefore'));
         if (before === undefined) before = styleValue(styles, styleId, 'breakBefore');
@@ -377,9 +390,9 @@
         if (numId === undefined) { numId = styleValue(styles, styleId, 'numId'); ilvl = ilvl || styleValue(styles, styleId, 'ilvl'); }
         ilvl = ilvl || '0';
         if (inCell) out.push(text);
-        else if (level) out.push({ text: text, kind: 'heading', level: level, page: page });
-        else if (numId && numId !== '0') out.push({ text: text, kind: 'list', level: Number(ilvl) + 1, marker: listMarker(numId, ilvl), page: page });
-        else out.push({ text: text, kind: 'normal', page: page });
+        else if (level) out.push({ text: text, kind: 'heading', level: level, page: page, rpage: startR });
+        else if (numId && numId !== '0') out.push({ text: text, kind: 'list', level: Number(ilvl) + 1, marker: listMarker(numId, ilvl), page: page, rpage: startR });
+        else out.push({ text: text, kind: 'normal', page: page, rpage: startR });
       }
       // Text boxes come right after the paragraph they belong to.
       ctx.boxes.forEach(function (box) { blocks(box, out, inCell); });
@@ -416,9 +429,10 @@
       rowsOf(tbl).forEach(function (tr, r) {
         cellsOf(tr).forEach(function (tc, c) {
           var texts = [];
+          var startR = rpage;
           blocks(tc, texts, true);
           var text = clean(texts.join(' '));
-          if (text) out.push({ text: text, kind: 'table', table: t, row: r + 1, cell: c + 1, page: page });
+          if (text) out.push({ text: text, kind: 'table', table: t, row: r + 1, cell: c + 1, page: page, rpage: startR });
         });
       });
     }
@@ -447,10 +461,12 @@
     }
 
     flags.breaks = 0;
+    flags.rendered = 0;
     var body = child(docXml, 'w:body');
     if (!body) throw refuse('is damaged (it has no document body)');
     blocks(body, paras, false);
-    if (merge) paras.push({ text: merge, kind: 'normal', page: page });
+    if (merge) paras.push({ text: merge, kind: 'normal', page: page, rpage: rpage });
+    var renderedInBody = flags.rendered;
 
     // Footnotes and endnotes, in the order the text refers to them.
     var notes = [];
@@ -474,6 +490,7 @@
       var text = clean(texts.join(' '));
       if (text) notes.push({ text: text, kind: 'note', marker: String(notes.length + 1) });
     });
+    flags.rendered = renderedInBody; // markers in notes don't count
     return finish('docx', 'Word document', paras, notes, flags);
   }
 

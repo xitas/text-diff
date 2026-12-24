@@ -7,13 +7,14 @@
  *   is not counted); pagesText: "Changes on 4 of 31 pages" when every
  *   paragraph's page is known (pages.exact), else ''.
  *
- * changes(layout, metaA, metaB) -> [{ index, kind, location, label }]
+ * changes(layout, metaA, metaB) -> [{ index, kind, location, label, side }]
  *   one per change of the layout, in order. metaA / metaB: the
  *   paragraphs of each side's document (Docs), or null for typed text.
  *   location: "Page 3" when the document has page numbers, else the
  *   nearest heading before the change, "Start", "Notes", or "Line 12"
  *   for typed text. label: the heading's text when the change is a
- *   heading, else the first words of the changed paragraph.
+ *   heading, else the first words of the changed paragraph. side: the
+ *   side ('a' or 'b') the location was read from.
  * Exposes one global: Outline. */
 (function (root, factory) {
   'use strict';
@@ -124,8 +125,9 @@
       }
       // The new text says where the change is, unless only old text changed.
       var e2 = firstB || first;
-      var item = { index: c, kind: kinds[c], location: '', label: '' };
+      var item = { index: c, kind: kinds[c], location: '', label: '', side: '' };
       if (e2) {
+        item.side = e2.side;
         var meta = e2.side === 'b' ? metaB : metaA;
         var line = e2.side === 'b' ? e2.b : e2.a;
         item.location = locate(meta, line);

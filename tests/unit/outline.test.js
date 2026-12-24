@@ -42,6 +42,7 @@ test('changes: location by page when the document has page breaks, label by head
     ['changed', 'Page 2', 'This agreement starts on the effective\u2026'],
   ]);
   assert.deepEqual(items.map((x) => x.index), [0, 1, 2, 3]);
+  assert.deepEqual(items.map((x) => x.side), ['b', 'b', 'b', 'b']);
   assert.deepEqual(Outline.changedPages(items, 2), { exact: true, total: 2, changed: 2 });
 });
 
