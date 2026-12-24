@@ -204,6 +204,7 @@
         <span class="toolbar-gap"></span>
         <button type="button" id="invisible-chip" class="chip" aria-expanded="false" aria-controls="invisible" hidden></button>
         <div class="nav" role="group" aria-label="Changes">
+          <button type="button" id="sheet-open" class="button small sheet-open" aria-controls="doc-sidebar" aria-expanded="false" hidden>Changes</button>
           <button type="button" id="prev" class="icon-button" aria-label="Previous change" title="Previous change (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp">‹</button>
           <span id="position" class="position"></span>
           <button type="button" id="next" class="icon-button" aria-label="Next change" title="Next change (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown">›</button>
@@ -241,6 +242,23 @@
       <p id="approx-note" class="note" hidden>This comparison is approximate because the texts are very different.</p>
       <p id="empty" class="empty">Results will appear here.</p>
       <div class="diff-wrap" id="diff-wrap">
+        <aside class="doc-sidebar" id="doc-sidebar" aria-labelledby="doc-changes-title" hidden>
+          <div class="sheet-head">
+            <button type="button" class="button small" id="sheet-close">Close</button>
+          </div>
+          <section class="side-card summary-card" aria-labelledby="doc-summary-title">
+            <h3 class="side-title" id="doc-summary-title">Summary</h3>
+            <dl class="summary-counts" id="doc-counts"></dl>
+            <div class="summary-bar" id="doc-bar" aria-hidden="true"></div>
+            <p class="summary-percent" id="doc-percent"></p>
+            <p class="summary-pages" id="doc-pages" hidden></p>
+          </section>
+          <nav class="side-card change-list" aria-labelledby="doc-changes-title">
+            <h3 class="side-title" id="doc-changes-title">Changes</h3>
+            <ol id="doc-changes"></ol>
+            <button type="button" class="link" id="doc-more" hidden></button>
+          </nav>
+        </aside>
         <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
         <div class="change-map" id="change-map" aria-hidden="true" hidden><canvas></canvas><div class="map-frame"></div></div>
       </div>
@@ -277,6 +295,7 @@
 <script src="assets/js/patch.js"></script>
 <script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
+<script src="assets/js/outline.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>

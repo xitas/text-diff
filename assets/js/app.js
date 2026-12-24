@@ -37,6 +37,14 @@ var App = (function (win) {
   // A Word or OpenDocument file's extracted text and paragraphs (Docs).
   var docs = { a: null, b: null };
   var opening = { a: 0, b: 0 }; // the newest file read on each side
+  // The documents the shown result was made from. With either side a
+  // document, results use the Document layout: Redline unless another view
+  // is picked (for this session only; the saved view stays), and a sidebar.
+  var comparedDocs = { a: null, b: null };
+  var docView = 'redline';
+  var wasDocMode = false;
+  var SIDE_LIMIT = 8; // changes listed before "+ N more"
+  var sideAll = false;
   var status = $('status');
   var summary = $('summary');
   var announce = $('announce');
@@ -97,9 +105,24 @@ var App = (function (win) {
     win.Settings.save(storage, settings);
   }
 
+  function isDocMode() {
+    return !!(comparedDocs.a || comparedDocs.b);
+  }
+
+  // The view picked: the saved one, or the Document layout's own.
+  function chosenView() {
+    return isDocMode() ? docView : settings.view;
+  }
+
+  // Documents read in a proportional font unless one was chosen.
+  function fontOf(view) {
+    if (settings.textFont === 'auto' && isDocMode()) return 'proportional';
+    return win.Settings.fontFor(settings, view);
+  }
+
   function syncControls() {
     Array.prototype.forEach.call(doc.querySelectorAll('#options input, #toolbar input, #toolbar select'), function (input) {
-      var value = input.name === 'textFont' ? win.Settings.fontFor(settings, settings.view) : settings[input.name];
+      var value = input.name === 'textFont' ? fontOf(chosenView()) : input.name === 'view' ? chosenView() : settings[input.name];
       if (input.type === 'radio') input.checked = String(value) === input.value;
       else if (input.type === 'checkbox') input.checked = value === true;
       else if (input.tagName === 'SELECT') input.value = String(value);
@@ -117,6 +140,13 @@ var App = (function (win) {
     var input = e.target;
     if (!input.name || !(input.name in settings)) return;
     if (input.type === 'radio' && !input.checked) return;
+    if (input.name === 'view' && isDocMode()) {
+      docView = input.value;
+      syncControls();
+      expanded = new Set();
+      redraw();
+      return;
+    }
     var changed = Object.assign({}, settings);
     changed[input.name] = readControl(input);
     var next = win.Settings.clean(changed);
@@ -148,7 +178,8 @@ var App = (function (win) {
   }
 
   function effectiveView() {
-    return settings.view === 'split' && phone && phone.matches ? 'inline' : settings.view;
+    var v = chosenView();
+    return v === 'split' && phone && phone.matches ? 'inline' : v;
   }
 
   // Compares the two texts. Small texts are compared at once on the page,
@@ -179,6 +210,11 @@ var App = (function (win) {
   function finish(res, a, b) {
     result = res;
     compared = { a: a, b: b };
+    comparedDocs = { a: docs.a && docs.a.text === a ? docs.a : null, b: docs.b && docs.b.text === b ? docs.b : null };
+    if (isDocMode() && !wasDocMode) docView = 'redline';
+    wasDocMode = isDocMode();
+    sideAll = false;
+    syncControls();
     expanded = new Set();
     current = -1;
     redraw();
@@ -218,6 +254,7 @@ var App = (function (win) {
   }
 
   function encodingOf(side) {
+    if (files[side] && files[side].doc) return files[side].label;
     return files[side] ? files[side].encoding + (files[side].bom ? ' with BOM' : '') : 'typed text';
   }
 
@@ -307,6 +344,7 @@ var App = (function (win) {
     $('download-patch').disabled = same;
     var notes = [];
     if (same) notes.push('The texts are exactly the same, so there is no patch.');
+    if (!same && isDocMode()) notes.push('The patch describes the extracted text of the documents, not the files themselves.');
     else if (win.Diff.hiddenDifferences(result) > 0 || (files.a && files.b && files.a.bom !== files.b.bom)) {
       notes.push('The patch describes the texts exactly, including differences the options hide in the view.');
     }
@@ -384,25 +422,134 @@ var App = (function (win) {
   function redraw(keepRow) {
     if (!result) return;
     var mode = effectiveView();
-    layout = win.Rows.layout(result, mode, { context: settings.contextLines, expanded: expanded });
+    layout = win.Rows.layout(result, mode, { context: settings.contextLines, expanded: expanded, lines: isDocMode() });
     empty.hidden = true;
     diff.hidden = false;
     approxNote.hidden = !result.approximate;
-    viewNote.hidden = mode === settings.view;
-    viewNote.textContent = mode === settings.view ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
+    viewNote.hidden = mode === chosenView();
+    viewNote.textContent = mode === chosenView() ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
     view.show(layout, result, settings.detail, mode, keepRow, {
       showWs: settings.showWhitespace,
-      font: win.Settings.fontFor(settings, mode)
+      font: fontOf(mode),
+      docs: isDocMode() ? { a: comparedDocs.a && comparedDocs.a.paragraphs, b: comparedDocs.b && comparedDocs.b.paragraphs } : null
     });
     results.hidden = false;
     if (current >= layout.changes.length) current = -1;
     view.setCurrent(-1);
     if (current >= 0) view.setCurrent(current);
     updateNav();
+    renderSidebar();
+  }
+
+  // ---------- Document layout: the sidebar ----------
+
+  var sidebar = $('doc-sidebar');
+  var sheetOpen = $('sheet-open');
+  var SIGN = { added: '+', removed: '\u2212', changed: '~', moved: '\u2195\ufe0e' };
+
+  function renderSidebar() {
+    var on = isDocMode() && !!layout;
+    sidebar.hidden = !on;
+    sheetOpen.hidden = !on;
+    $('results').classList.toggle('doc-layout', on);
+    if (!on) { closeSheet(false); return; }
+    var metaA = comparedDocs.a && comparedDocs.a.paragraphs;
+    var metaB = comparedDocs.b && comparedDocs.b.paragraphs;
+    var items = win.Outline.changes(layout, metaA, metaB);
+    var exact = (comparedDocs.b && comparedDocs.b.pagesExact) ? comparedDocs.b : null;
+    var sum = win.Outline.summary(result, exact ? win.Outline.changedPages(items, exact.pages) : null);
+    var counts = $('doc-counts');
+    counts.replaceChildren();
+    [['added', '+' + sum.added, 'added'], ['removed', '\u2212' + sum.removed, 'removed'],
+      ['changed', String(sum.changed), 'changed'], ['moved', String(sum.moved), 'moved']].forEach(function (x) {
+      var d = doc.createElement('div');
+      d.className = x[0];
+      var dt = doc.createElement('dt');
+      dt.textContent = x[2];
+      var dd = doc.createElement('dd');
+      dd.textContent = x[1];
+      d.appendChild(dt);
+      d.appendChild(dd);
+      counts.appendChild(d);
+    });
+    var bar = $('doc-bar');
+    bar.replaceChildren();
+    sum.bar.forEach(function (seg) {
+      var span = doc.createElement('span');
+      span.className = seg.kind;
+      span.style.width = Math.max(0.5, seg.share * 100) + '%';
+      bar.appendChild(span);
+    });
+    $('doc-percent').textContent = sum.percentText;
+    $('doc-pages').textContent = sum.pagesText;
+    $('doc-pages').hidden = !sum.pagesText;
+    if (current >= SIDE_LIMIT) sideAll = true;
+    var shown = sideAll ? items : items.slice(0, SIDE_LIMIT);
+    var list = $('doc-changes');
+    list.replaceChildren();
+    shown.forEach(function (it) {
+      var li = doc.createElement('li');
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'change-item';
+      b.setAttribute('data-change', String(it.index));
+      if (it.index === current) b.setAttribute('aria-current', 'true');
+      b.setAttribute('aria-label', 'Change ' + (it.index + 1) + ', ' + it.kind + ', ' + it.location + ': ' + it.label);
+      var sign = doc.createElement('span');
+      sign.className = 'change-sign ' + it.kind;
+      sign.textContent = SIGN[it.kind] || '';
+      sign.setAttribute('aria-hidden', 'true');
+      var loc = doc.createElement('span');
+      loc.className = 'change-loc';
+      loc.textContent = it.location.replace(/^Page (\d+)$/, 'p.$1');
+      var label = doc.createElement('span');
+      label.className = 'change-label';
+      label.textContent = it.label;
+      b.appendChild(sign);
+      b.appendChild(loc);
+      b.appendChild(label);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    var more = $('doc-more');
+    more.hidden = shown.length >= items.length;
+    more.textContent = '+ ' + (items.length - shown.length) + ' more';
+  }
+
+  // Marks the current change in the list, showing all if it is hidden.
+  function markSidebar() {
+    if (sidebar.hidden) return;
+    if (current >= SIDE_LIMIT && !sideAll) { renderSidebar(); }
+    var cur = null;
+    Array.prototype.forEach.call(sidebar.querySelectorAll('.change-item'), function (b) {
+      var on = Number(b.getAttribute('data-change')) === current;
+      if (on) { b.setAttribute('aria-current', 'true'); cur = b; } else b.removeAttribute('aria-current');
+    });
+    if (cur && cur.scrollIntoView && (!phone || !phone.matches || sidebar.classList.contains('open'))) cur.scrollIntoView({ block: 'nearest' });
+  }
+
+  // On a phone the sidebar is a sheet opened from the bottom bar.
+  function openSheet() {
+    sidebar.classList.add('open');
+    sheetOpen.setAttribute('aria-expanded', 'true');
+    var focus = sidebar.querySelector('.change-item[aria-current="true"]') || sidebar.querySelector('.change-item') || $('sheet-close');
+    focus.focus();
+  }
+
+  function closeSheet(refocus) {
+    if (!sidebar.classList.contains('open')) return;
+    sidebar.classList.remove('open');
+    sheetOpen.setAttribute('aria-expanded', 'false');
+    if (refocus !== false) sheetOpen.focus();
   }
 
   function reset() {
     cancelRun();
+    comparedDocs = { a: null, b: null };
+    wasDocMode = false;
+    sidebar.hidden = true;
+    sheetOpen.hidden = true;
+    closeSheet(false);
     live = false;
     result = null;
     layout = null;
@@ -438,7 +585,7 @@ var App = (function (win) {
       var reopenLabel = doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen');
       var home = screen === 'results' ? $('chip-' + side) : $('file-info-' + side);
       if (reopenLabel.parentNode !== home) home.appendChild(reopenLabel);
-      reopenLabel.hidden = !files[side];
+      reopenLabel.hidden = !files[side] || !!files[side].doc;
     });
     if (screen === 'start') refreshGutters();
   }
@@ -753,6 +900,7 @@ var App = (function (win) {
     current = index;
     view.setCurrent(index, scroll !== false);
     updateNav();
+    markSidebar();
     announce.textContent = 'Change ' + (index + 1) + ' of ' + layout.changes.length;
   }
 
@@ -1033,6 +1181,26 @@ var App = (function (win) {
     button.addEventListener('click', function () { viewExtracted(button.getAttribute('data-doc-view')); });
   });
   $('extracted-close').addEventListener('click', function () { $('extracted').close(); });
+  $('doc-changes').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.change-item') : null;
+    if (!b) return;
+    setCurrent(Number(b.getAttribute('data-change')));
+    if (sidebar.classList.contains('open')) closeSheet();
+  });
+  $('doc-more').addEventListener('click', function () {
+    sideAll = true;
+    var focusAt = sidebar.querySelectorAll('.change-item').length;
+    renderSidebar();
+    var items = sidebar.querySelectorAll('.change-item');
+    if (items[focusAt]) items[focusAt].focus();
+  });
+  sheetOpen.addEventListener('click', function () {
+    if (sidebar.classList.contains('open')) closeSheet(); else openSheet();
+  });
+  $('sheet-close').addEventListener('click', function () { closeSheet(); });
+  sidebar.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && sidebar.classList.contains('open')) { e.preventDefault(); closeSheet(); }
+  });
   $('options').addEventListener('change', onSettingChange);
   $('toolbar').addEventListener('change', onSettingChange);
   prev.addEventListener('click', function () { step(-1); });
