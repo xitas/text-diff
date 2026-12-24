@@ -211,7 +211,7 @@ test('options panel: folded, remembered, and applied', async ({ page }) => {
   await pickView(page, 'changes');
   await waitForStored(page, 'text-diff.settings',
     JSON.stringify({ ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: false, normalizeLineEndings: true,
-      normalizeUnicode: true, view: 'changes', detail: 'words', contextLines: 3 }));
+      normalizeUnicode: true, view: 'changes', detail: 'words', contextLines: 3, showWhitespace: false }));
   await page.reload();
   await page.locator('#options summary').click();
   await expect(page.getByLabel('Upper and lower case')).toBeChecked();
@@ -230,10 +230,7 @@ test('comparing while typing, the size limit, swap and clear', async ({ page }) 
   await expect((await showRow(page, 'three')).locator('.cell-left')).toContainText('three');
   // Large texts wait for the button.
   const big = 'line of text\n'.repeat(16000);
-  await page.locator('#text-a').evaluate((el, v) => {
-    el.value = v;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  }, big);
+  await page.evaluate((v) => App.setText('a', v), big);
   await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('#summary')).toContainText('removed');

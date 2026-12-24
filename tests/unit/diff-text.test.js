@@ -40,6 +40,9 @@ test('options are checked one by one', () => {
   const bad = o({ ignoreWhitespace: 'some', ignoreCase: 'yes', workBudget: -1, timeBudgetMs: NaN, algorithm: 'fast' });
   assert.deepEqual(bad, d);
   assert.equal(o({ ignoreWhitespace: 'amount' }).ignoreWhitespace, 'amount');
+  assert.equal(d.alignTimeBudgetMs, d.timeBudgetMs, 'aligning shares the whole budget by default');
+  assert.equal(o({ alignTimeBudgetMs: 400 }).alignTimeBudgetMs, 400);
+  assert.equal(o({ alignTimeBudgetMs: 1e9 }).alignTimeBudgetMs, d.timeBudgetMs, 'never more than the whole budget');
 });
 
 test('line keys: line endings, Unicode form, whitespace and case', () => {

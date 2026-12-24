@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-H8/VJJl3HXLRX5iQVMCEQ6uuRsVUApgD80zh0VeknLc='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-H8/VJJl3HXLRX5iQVMCEQ6uuRsVUApgD80zh0VeknLc='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Compare two texts or documents in your browser. Nothing leaves your device.">
@@ -38,6 +38,19 @@
         <div class="panel-head">
           <label class="panel-title" for="text-a">Original text</label>
           <button type="button" class="button" data-open-file="a" aria-label="Open file for the original text">Open file</button>
+          <input type="file" id="file-a" class="file-input" tabindex="-1" aria-hidden="true" hidden>
+        </div>
+        <div class="file-info" id="file-info-a" hidden>
+          <p class="file-name"></p>
+          <p class="file-note note"></p>
+          <label class="reopen">Reopen as
+            <select data-reopen="a" aria-label="Reopen the original file as">
+              <option>UTF-8</option>
+              <option>Windows-1252</option>
+              <option>UTF-16 LE</option>
+              <option>UTF-16 BE</option>
+            </select>
+          </label>
         </div>
         <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the original text"></textarea>
         <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
@@ -53,6 +66,19 @@
         <div class="panel-head">
           <label class="panel-title" for="text-b">Changed text</label>
           <button type="button" class="button" data-open-file="b" aria-label="Open file for the changed text">Open file</button>
+          <input type="file" id="file-b" class="file-input" tabindex="-1" aria-hidden="true" hidden>
+        </div>
+        <div class="file-info" id="file-info-b" hidden>
+          <p class="file-name"></p>
+          <p class="file-note note"></p>
+          <label class="reopen">Reopen as
+            <select data-reopen="b" aria-label="Reopen the changed file as">
+              <option>UTF-8</option>
+              <option>Windows-1252</option>
+              <option>UTF-16 LE</option>
+              <option>UTF-16 BE</option>
+            </select>
+          </label>
         </div>
         <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the changed text"></textarea>
         <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
@@ -71,6 +97,11 @@
       <button type="button" id="swap" class="button">Swap sides</button>
       <button type="button" id="clear" class="button">Clear both</button>
       <p id="status" class="status" role="status"></p>
+      <div id="progress" class="progress" hidden>
+        <span id="progress-text" class="progress-text">Comparing…</span>
+        <progress id="progress-bar" max="1" aria-label="Comparison progress"></progress>
+        <button type="button" id="cancel" class="button">Cancel</button>
+      </div>
     </div>
 
     <details id="options" class="options panel">
@@ -101,6 +132,11 @@
         <h2 id="results-title">Results</h2>
         <p id="summary" class="summary" role="status"></p>
       </div>
+      <div class="patch-bar" id="patch-bar" hidden>
+        <button type="button" id="copy-patch" class="button">Copy patch</button>
+        <button type="button" id="download-patch" class="button">Download patch</button>
+        <p id="patch-note" class="note" hidden></p>
+      </div>
       <div class="toolbar" id="toolbar">
         <fieldset class="segmented">
           <legend>View</legend>
@@ -114,6 +150,7 @@
           <label><input type="radio" name="detail" value="words"><span>Words</span></label>
           <label><input type="radio" name="detail" value="chars"><span>Characters</span></label>
         </fieldset>
+        <label class="check show-ws-field"><input type="checkbox" name="showWhitespace"> Show whitespace</label>
         <label class="context" id="context-field">Context lines
           <select name="contextLines" id="context">
             <option value="0">0</option>
@@ -128,6 +165,10 @@
           <button type="button" id="next" class="button" aria-keyshortcuts="Alt+ArrowDown">Next change</button>
         </div>
       </div>
+      <section id="invisible" class="invisible" aria-labelledby="invisible-title" hidden>
+        <h3 id="invisible-title">Invisible differences</h3>
+        <ul></ul>
+      </section>
       <p id="view-note" class="note" hidden></p>
       <p id="approx-note" class="note" hidden>This comparison is approximate because the texts are very different.</p>
       <p id="empty" class="empty">Results will appear here.</p>
@@ -141,14 +182,19 @@
   </footer>
 </div>
 <script src="assets/js/settings.js"></script>
+<script src="assets/js/text-files.js"></script>
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/diff-text.js"></script>
 <script src="assets/js/diff-core.js"></script>
 <script src="assets/js/diff-inline.js"></script>
 <script src="assets/js/diff-moves.js"></script>
 <script src="assets/js/diff.js"></script>
+<script src="assets/js/jobs.js"></script>
+<script src="assets/js/patch.js"></script>
+<script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/view.js"></script>
+<script src="assets/js/runner.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

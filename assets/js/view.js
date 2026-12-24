@@ -18,6 +18,16 @@ var DiffView = (function (win) {
   var doc = win.document;
   var OVERSCAN = 600; // pixels drawn above and below the screen
   var SIGNS = { removed: '\u2212', added: '+', same: ' ', ignored: ' ' };
+  // Characters Show whitespace marks. Zero-width joiners and variation
+  // selectors are left alone: they hold emoji and some scripts together.
+  var WS = /[ \t\u00a0\u1680\u2000-\u200b\u200e\u200f\u202a-\u202f\u205f-\u2064\u2066-\u2069\u3000\ufeff\u00ad\u180e]/g;
+
+  function wsKind(ch) {
+    if (ch === ' ') return 'space';
+    if (ch === '\t') return 'tab';
+    if (/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/.test(ch)) return 'nbsp';
+    return 'zw';
+  }
 
   function el(tag, cls, text) {
     var e = doc.createElement(tag);
@@ -94,12 +104,34 @@ var DiffView = (function (win) {
 
     // ---------- Building rows ----------
 
+    // Adds text; with Show whitespace, each space, tab, special space or
+    // invisible character goes in a span that keeps the character (so
+    // copying is unchanged) and gets a gray symbol from the stylesheet.
+    function addText(parent, text) {
+      if (!state.showWs) { parent.appendChild(doc.createTextNode(text)); return; }
+      WS.lastIndex = 0;
+      var at = 0;
+      for (var m = WS.exec(text); m; m = WS.exec(text)) {
+        if (m.index > at) parent.appendChild(doc.createTextNode(text.slice(at, m.index)));
+        parent.appendChild(el('span', 'ws ws-' + wsKind(m[0]), m[0]));
+        at = m.index + 1;
+      }
+      if (at < text.length) parent.appendChild(doc.createTextNode(text.slice(at)));
+    }
+
     function addSegments(code, entry) {
       var segs = win.Rows.segments(entry, state.result, state.detail);
       for (var s = 0; s < segs.length; s++) {
         var seg = segs[s];
-        if (!seg.mark) { code.appendChild(doc.createTextNode(seg.text)); continue; }
-        code.appendChild(el(entry.side === 'a' ? 'del' : 'ins', 'word', seg.text));
+        if (!seg.mark) { addText(code, seg.text); continue; }
+        var mark = el(entry.side === 'a' ? 'del' : 'ins', 'word');
+        addText(mark, seg.text);
+        code.appendChild(mark);
+      }
+      if (state.showWs && entry.eol) {
+        var end = el('span', 'ws-eol ws-' + (entry.eol === '\r\n' ? 'crlf' : entry.eol === '\r' ? 'cr' : 'lf'));
+        end.setAttribute('aria-hidden', 'true');
+        code.appendChild(end);
       }
     }
 
@@ -265,11 +297,12 @@ var DiffView = (function (win) {
 
     // Shows a layout. keepRow: a row index to keep at the same place on
     // screen (for redrawing after a fold opens or the detail changes).
-    function show(layout, result, detail, mode, keepRow) {
+    function show(layout, result, detail, mode, keepRow, showWs) {
       var keepAt = 0;
       if (keepRow !== undefined && keepRow >= 0 && keepRow < n) keepAt = offsets[keepRow] - viewport.scrollTop;
       var digits = String(Math.max(9, lastLine(result))).length;
-      state = { layout: layout, result: result, detail: detail, mode: mode, digits: digits };
+      state = { layout: layout, result: result, detail: detail, mode: mode, digits: digits, showWs: !!showWs };
+      viewport.classList.toggle('show-ws', !!showWs);
       live.forEach(function (node) { node.remove(); });
       live.clear();
       n = layout.rows.length;
@@ -339,7 +372,7 @@ var DiffView = (function (win) {
         if (!state || Math.abs(viewport.clientWidth - lastWidth) < 1) return;
         lastWidth = viewport.clientWidth;
         var top = find(offsets, n, viewport.scrollTop);
-        show(state.layout, state.result, state.detail, state.mode, top);
+        show(state.layout, state.result, state.detail, state.mode, top, state.showWs);
       }).observe(viewport);
     }
 

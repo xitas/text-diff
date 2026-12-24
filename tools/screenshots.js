@@ -1,7 +1,8 @@
 'use strict';
-// Screenshots of each view with a mix of changes, in both themes at desktop
-// and phone width, taken in Playwright's own Chromium (never the screen).
-// Saved to screenshots/.
+// Screenshots in both themes at desktop and phone width, taken in
+// Playwright's own Chromium (never the screen). Saved to screenshots/.
+//
+//   node tools/screenshots.js [views | files]
 //
 //   node tools/screenshots.js
 
@@ -14,6 +15,35 @@ const { SAMPLE } = require('../tests/helpers/sample.js');
 const OUT = path.join(__dirname, '..', 'screenshots');
 const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 
+// Scenarios: 'views' (each view with a mix of changes) or 'files' (two
+// opened files: an encoding note, invisible differences, Show whitespace).
+const SCENARIO = process.argv[2] || 'views';
+
+// A Windows-1252 file with CRLF endings and a no-break space, against a
+// UTF-8 file with a byte order mark, a Cyrillic look-alike and a typo fix.
+const FILE_A = Buffer.concat([
+  Buffer.from('Order 1042\r\nCustomer: M\xfcller GmbH\r\nItems: 3\xa0boxes\r\nStatus: recieved \r\nNote: paypal\r\n', 'latin1'),
+]);
+const FILE_B = Buffer.concat([
+  Buffer.from([0xef, 0xbb, 0xbf]),
+  Buffer.from('Order 1042\nCustomer: M\u00fcller GmbH\nItems: 3 boxes\nStatus: received\nNote: p\u0430yp\u0430l\n', 'utf8'),
+]);
+
+async function views(page, view) {
+  await page.evaluate(([a, b]) => { App.setText('a', a); App.setText('b', b); App.compare(); }, [SAMPLE.a, SAMPLE.b]);
+  await page.getByRole('button', { name: 'Next change' }).click();
+  await page.getByRole('button', { name: 'Next change' }).click();
+  return view;
+}
+
+async function files(page) {
+  await page.locator('#file-a').setInputFiles({ name: 'order-old.txt', mimeType: 'text/plain', buffer: FILE_A });
+  await page.locator('#file-b').setInputFiles({ name: 'order-new.txt', mimeType: 'text/plain', buffer: FILE_B });
+  await page.waitForFunction(() => document.getElementById('summary').textContent !== '');
+  await page.getByLabel('Show whitespace').check();
+  return 'files';
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = createServer();
@@ -23,24 +53,24 @@ const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, heig
   try {
     for (const theme of ['dark', 'light']) {
       for (const [size, viewport] of Object.entries(SIZES)) {
-        for (const view of ['split', 'inline', 'changes']) {
-        const context = await browser.newContext({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1, reducedMotion: 'reduce' });
-        const page = await context.newPage();
-        await page.addInitScript(([t, v]) => {
-          localStorage.setItem('text-diff.theme', t);
-          localStorage.setItem('text-diff.settings', JSON.stringify({ view: v }));
-        }, [theme, view]);
-        await page.goto(url);
-        await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
-        await page.evaluate(([a, b]) => { App.setText('a', a); App.setText('b', b); App.compare(); }, [SAMPLE.a, SAMPLE.b]);
-        await page.getByRole('button', { name: 'Next change' }).click();
-        await page.getByRole('button', { name: 'Next change' }).click();
-        await page.evaluate(() => document.fonts.ready);
-        await page.locator('#results').evaluate((e) => e.scrollIntoView());
-        const file = path.join(OUT, `${view}-${theme}-${size}.png`);
-        await page.locator('#results').screenshot({ path: file });
-        console.log(path.relative(process.cwd(), file));
-        await context.close();
+        for (const view of SCENARIO === 'files' ? ['split'] : ['split', 'inline', 'changes']) {
+          const context = await browser.newContext({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1, reducedMotion: 'reduce' });
+          const page = await context.newPage();
+          await page.addInitScript(([t, v]) => {
+            localStorage.setItem('text-diff.theme', t);
+            localStorage.setItem('text-diff.settings', JSON.stringify({ view: v }));
+          }, [theme, view]);
+          await page.goto(url);
+          await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+          const label = SCENARIO === 'files' ? await files(page) : await views(page, view);
+          await page.evaluate(() => document.fonts.ready);
+          // Files: the inputs with their notes, and the results.
+          const target = SCENARIO === 'files' ? page.locator('#main') : page.locator('#results');
+          await target.evaluate((e) => e.scrollIntoView());
+          const file = path.join(OUT, `${label}-${theme}-${size}.png`);
+          await target.screenshot({ path: file });
+          console.log(path.relative(process.cwd(), file));
+          await context.close();
         }
       }
     }

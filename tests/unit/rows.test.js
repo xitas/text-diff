@@ -162,3 +162,9 @@ test('every line appears exactly once in every view, for random pairs', () => {
     assert.equal(changes.rows.filter((x) => !x.fold).length + hidden, inline.rows.length);
   }
 });
+
+test('each line keeps its line ending for Show whitespace', () => {
+  const res = Diff.compare('a\r\nb\rc', 'a\nb\nc\n');
+  const { rows } = Rows.layout(res, 'split');
+  assert.deepEqual(rows.map((r) => [r.left.eol, r.right.eol]), [['\r\n', '\n'], ['\r', '\n'], ['', '\n']]);
+});

@@ -33,7 +33,8 @@ for (const [way, url] of WAYS) {
       // File URLs compare without case: Windows drive letters vary (E: / e:).
       const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '').toLowerCase();
       const norm = (r) => (way === 'server' ? r : r.toLowerCase());
-      expect(seen.requests.filter((r) => !norm(r).startsWith(local))).toEqual([]);
+      // blob: URLs are the page's own (the Blob worker), not outside requests.
+      expect(seen.requests.filter((r) => !norm(r).startsWith(local) && !r.startsWith('blob:'))).toEqual([]);
       // Firefox reports no request events for file: loads.
       if (way === 'server') expect(seen.requests.length).toBeGreaterThanOrEqual(6);
       expect(seen.errors).toEqual([]);
@@ -81,7 +82,21 @@ for (const [way, url] of WAYS) {
         expect.arrayContaining(['connect-src', 'script-src-elem']));
       // Nothing actually left the page.
       expect(trapHits - before).toBe(0);
-      expect(finished.filter((r) => !r.startsWith(url === FILE_URL ? 'file:' : 'http://127.0.0.1:' + new URL(page.url()).port))).toEqual([]);
+      expect(finished.filter((r) => !r.startsWith('blob:') && !r.startsWith(url === FILE_URL ? 'file:' : 'http://127.0.0.1:' + new URL(page.url()).port))).toEqual([]);
+    });
+
+    test('a Blob worker keeps the policy: it cannot make network requests', async ({ page }) => {
+      await page.goto(url);
+      const trapURL = `http://127.0.0.1:${trap.address().port}/`;
+      const before = trapHits;
+      const outcome = await page.evaluate((target) => new Promise((resolve) => {
+        const src = `fetch(${JSON.stringify(target)}).then(() => postMessage('fetched'), () => postMessage('blocked'));`;
+        const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+        w.onmessage = (e) => resolve(e.data);
+        w.onerror = () => resolve('worker failed');
+      }), trapURL);
+      expect(outcome).toBe('blocked');
+      expect(trapHits - before).toBe(0);
     });
 
     test('only settings are stored, under the text-diff. prefix', async ({ page }) => {

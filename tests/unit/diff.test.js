@@ -173,3 +173,59 @@ test('a spent work budget falls back, marks the result approximate and stays exa
 test('quick fuzz sample (the full run is in test:slow)', () => {
   require('../slow/diff-fuzz.js').run(150, 2024);
 });
+
+test('a comparison run in slices gives the same result as in one go', () => {
+  const r = rng(91);
+  for (let t = 0; t < 40; t++) {
+    const a = text(r, 50 + Math.floor(r() * 200));
+    const b = mutate(r, a, 5 + Math.floor(r() * 30));
+    const whole = Diff.compare(a, b);
+    const job = Diff.start(a, b);
+    let step;
+    let slices = 0;
+    let last = 0;
+    do {
+      step = job.next(0); // the smallest slice: one block at a time
+      slices++;
+      if (!step.done) {
+        assert.ok(step.progress.done >= last && step.progress.done <= step.progress.total, 'progress never goes back');
+        last = step.progress.done;
+      }
+    } while (!step.done);
+    assert.ok(slices > 1 || job.total <= 2, 'it really ran in slices');
+    const { work: w1, ...one } = whole;
+    const { work: w2, ...sliced } = step.result;
+    assert.deepEqual(sliced, one);
+    check(a, b, step.result);
+  }
+});
+
+test('one large block of changes is processed in many slices', () => {
+  const n = 3000;
+  const a = Array.from({ length: n }, (_, i) => `item ${i} has value ${i * 7}`).join('\n') + '\n';
+  const b = Array.from({ length: n }, (_, i) => `item ${i} has value ${i * 7 + 1}`).join('\n') + '\n';
+  const job = Diff.start(a, b);
+  let step;
+  let slices = 0;
+  do { step = job.next(0); slices++; } while (!step.done);
+  assert.ok(slices > 50, `${slices} slices`);
+  assert.equal(step.result.stats.changed, n);
+  check(a, b, step.result);
+});
+
+test('a short alignment budget does not cut the details short', () => {
+  const a = Array.from({ length: 400 }, (_, i) => `line ${i} of the text`).join('\n') + '\n';
+  const b = a.replace(/of the/g, 'in the');
+  const res = Diff.compare(a, b, { alignTimeBudgetMs: 1 });
+  assert.equal(res.stats.changed, 400);
+  assert.equal(res.approximate, false);
+});
+
+test('hidden differences count what the options hid from the view', () => {
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb\n', 'a\nb\n')), 0);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\r\nb\r\n', 'a\nb\n')), 2, 'line endings, hidden by default');
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb', 'a\nb\n')), 1, 'a missing final newline');
+  assert.equal(Diff.hiddenDifferences(Diff.compare('Hi\nx\n', 'hi\ny\n', { ignoreCase: true })), 1);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\n\nb\n', 'a\nb\n', { ignoreBlankLines: true })), 1);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb\n', 'a\nc\n')), 0, 'a visible change is not hidden');
+});

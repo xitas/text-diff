@@ -1,0 +1,132 @@
+/* Jobs: comparison jobs and the messages between the page and the worker.
+ * Pure: no DOM; scheduling and posting are passed in, so the same code
+ * runs inside the Web Worker and, as the fallback, on the page.
+ *
+ * Messages to the runner:   { type: 'compare', id, a, b, options }
+ *                           { type: 'cancel', id }
+ * Messages from the runner: { type: 'ready' }
+ *                           { type: 'progress', id, phase, done, total }
+ *                           { type: 'result', id, result }
+ *                           { type: 'error', id, message }
+ *
+ * Every comparison has an id; only replies for the newest id are used, so
+ * a newer comparison always wins over an older one still running.
+ * Exposes one global: Jobs. */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  api.factory = factory; // for building the Blob worker from loaded code
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Jobs = api;
+}(this, function () {
+  'use strict';
+
+  var REPLIES = ['ready', 'progress', 'result', 'error'];
+
+  function request(id, a, b, options) {
+    return { type: 'compare', id: id, a: a, b: b, options: options || {} };
+  }
+
+  function isRequest(m) {
+    if (!m || typeof m !== 'object') return false;
+    if (m.type === 'cancel') return typeof m.id === 'number';
+    return m.type === 'compare' && typeof m.id === 'number' && typeof m.a === 'string' && typeof m.b === 'string';
+  }
+
+  function isReply(m) {
+    return !!m && typeof m === 'object' && REPLIES.indexOf(m.type) !== -1 && (m.type === 'ready' || typeof m.id === 'number');
+  }
+
+  // Hands out ids and says which replies still count.
+  function tracker() {
+    var last = 0;
+    var live = 0; // the id that counts, or 0 when none
+    return {
+      next: function () { last += 1; live = last; return last; },
+      current: function () { return live; },
+      cancel: function () { live = 0; },
+      done: function (id) { if (id === live) live = 0; },
+      accepts: function (m) { return isReply(m) && m.type !== 'ready' && m.id === live && live !== 0; }
+    };
+  }
+
+  // Answers requests. Diff: the engine. post(message): sends a reply.
+  // schedule(fn, first): runs fn soon, after letting other work happen;
+  // first is true before the job's first step. sliceMs:
+  // how long each slice of work may take before yielding.
+  // Returns onMessage(message).
+  function serve(Diff, post, schedule, sliceMs) {
+    var current = 0;
+    function run(m) {
+      current = m.id;
+      var id = m.id;
+      var job;
+      post({ type: 'progress', id: id, phase: 'lines', done: 0, total: 0 });
+      // Aligning the lines happens in one go; the details follow in slices.
+      schedule(function () {
+        if (current !== id) return;
+        try {
+          job = Diff.start(m.a, m.b, m.options);
+        } catch (e) {
+          fail(id, e);
+          return;
+        }
+        step();
+      }, true);
+      function step() {
+        if (current !== id) return; // a newer job or a cancel took over
+        var s;
+        try {
+          s = job.next(sliceMs);
+        } catch (e) {
+          fail(id, e);
+          return;
+        }
+        if (s.done) {
+          current = 0;
+          post({ type: 'result', id: id, result: s.result });
+          return;
+        }
+        post({ type: 'progress', id: id, phase: 'details', done: s.progress.done, total: s.progress.total });
+        schedule(step);
+      }
+    }
+    function fail(id, e) {
+      if (current === id) current = 0;
+      post({ type: 'error', id: id, message: String(e && e.message || e) });
+    }
+    return function onMessage(m) {
+      if (!isRequest(m)) return;
+      if (m.type === 'cancel') { if (m.id === current) current = 0; return; }
+      run(m);
+    };
+  }
+
+  // The code of a worker built from modules already loaded on the page,
+  // for a Blob URL worker where no script can be fetched (Chromium from
+  // file://). m: { DiffText, DiffCore, DiffInline, DiffMoves, Diff, Jobs },
+  // each with its .factory. It serves exactly like diff-worker.js.
+  function workerSource(m) {
+    return [
+      "'use strict';",
+      'var DiffText = (' + m.DiffText.factory + ')();',
+      'var DiffCore = (' + m.DiffCore.factory + ')();',
+      'var DiffInline = (' + m.DiffInline.factory + ')(DiffText, DiffCore);',
+      'var DiffMoves = (' + m.DiffMoves.factory + ')(DiffText);',
+      'var Diff = (' + m.Diff.factory + ')(DiffText, DiffCore, DiffInline, DiffMoves);',
+      'var Jobs = (' + m.Jobs.factory + ')();',
+      'var onMessage = Jobs.serve(Diff, function (msg) { self.postMessage(msg); }, function (fn) { setTimeout(fn, 0); }, 50);',
+      'self.onmessage = function (e) { onMessage(e.data); };',
+      "self.postMessage({ type: 'ready' });"
+    ].join('\n');
+  }
+
+  return {
+    workerSource: workerSource,
+    request: request,
+    isRequest: isRequest,
+    isReply: isReply,
+    tracker: tracker,
+    serve: serve
+  };
+}));

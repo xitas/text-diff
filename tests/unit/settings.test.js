@@ -26,7 +26,7 @@ test('defaults are valid and returned fresh each time', () => {
 
 test('the schema has exactly the engine options and the view settings', () => {
   assert.deepEqual(Object.keys(Settings.defaults()).sort(), ['contextLines', 'detail', 'ignoreBlankLines', 'ignoreCase',
-    'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode', 'view']);
+    'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode', 'showWhitespace', 'view']);
   // The engine's defaults agree with the stored defaults.
   const engine = require('../../assets/js/diff-text.js').DEFAULTS;
   const d = Settings.diffOptions(Settings.defaults());
@@ -45,7 +45,7 @@ test('settings round trip through storage', () => {
   const storage = memoryStorage();
   const wanted = {
     ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: true, normalizeLineEndings: false,
-    normalizeUnicode: false, view: 'changes', detail: 'chars', contextLines: 10,
+    normalizeUnicode: false, view: 'changes', detail: 'chars', contextLines: 10, showWhitespace: true,
   };
   assert.deepEqual(Settings.save(storage, wanted), wanted);
   assert.deepEqual(JSON.parse(storage.map.get('text-diff.settings')), wanted);

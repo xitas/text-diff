@@ -12,8 +12,15 @@ async function timeToFirstResult(page, a, b) {
   return page.evaluate(async () => {
     const t0 = performance.now();
     document.getElementById('compare').click();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    if (!document.querySelector('#diff .row')) throw new Error('no rows drawn');
+    // Large texts are compared in the worker: wait for the drawn result.
+    await new Promise((resolve, reject) => {
+      const check = () => {
+        if (document.querySelector('#diff .row') && !App.busy()) requestAnimationFrame(() => resolve());
+        else if (performance.now() - t0 > 60000) reject(new Error('no rows drawn'));
+        else requestAnimationFrame(check);
+      };
+      check();
+    });
     return performance.now() - t0;
   });
 }

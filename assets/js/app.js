@@ -11,6 +11,9 @@ var App = (function (win) {
   // Above this many characters in both boxes together, only the Compare
   // button compares (typing stays fast); below it, comparing follows typing.
   var AUTO_LIMIT = 200000;
+  // Up to this many characters, comparing happens at once on the page.
+  var SYNC_LIMIT = 50000;
+  var PROGRESS_DELAY = 300;
   var AUTO_DELAY = 300;
   var PHONE = '(max-width: 40rem)';
 
@@ -18,11 +21,18 @@ var App = (function (win) {
   var textB = $('text-b');
   var boxes = { a: textA, b: textB };
 
-  // Texts over this size are kept in memory instead of the text box: a
-  // text box with tens of thousands of lines makes some browsers freeze.
-  var LARGE_LINES = 10000;
-  var LARGE_CHARS = 2000000;
+  // Texts over this size are kept in memory instead of the text box.
+  // Chromium's text boxes slow down sharply with length (both boxes at
+  // 2,000 lines take about 0.25 s to draw, at 10,000 lines about 5 s).
+  var LARGE_LINES = 2000;
+  var LARGE_CHARS = 200000;
   var big = { a: null, b: null };
+  // A text box turns \r\n and \r into \n, so a text set by the page (an
+  // opened file) is also kept exactly, and used while the box still holds
+  // it; typing in the box switches to what was typed.
+  var exact = { a: null, b: null };
+  // The file each side was opened from: { name, size, encoding, bom, note, edited }.
+  var files = { a: null, b: null };
   var status = $('status');
   var summary = $('summary');
   var announce = $('announce');
@@ -46,6 +56,12 @@ var App = (function (win) {
   var expanded = new Set();
   var current = -1;
   var timer = 0;
+  var progressTimer = 0;
+  var running = null; // the texts of the comparison in the runner
+  var progress = $('progress');
+  var progressText = $('progress-text');
+  var progressBar = $('progress-bar');
+  var runner = win.Runner.create(function (m) { onReply(m); });
 
   var view = win.DiffView.create(diff, {
     onFold: function (key, rowIndex) {
@@ -112,20 +128,169 @@ var App = (function (win) {
     return settings.view === 'split' && phone && phone.matches ? 'inline' : settings.view;
   }
 
+  // Compares the two texts. Small texts are compared at once on the page,
+  // which feels instant; larger ones go to the runner (a worker), with
+  // progress and Cancel shown if it takes longer than PROGRESS_DELAY.
   function compare() {
     win.clearTimeout(timer);
     timer = 0;
     var a = textOf('a');
     var b = textOf('b');
     if (!a && !b) { reset(); return; }
-    result = win.Diff.compare(a, b, win.Settings.diffOptions(settings));
+    var options = win.Settings.diffOptions(settings);
+    if (a.length + b.length <= SYNC_LIMIT) {
+      cancelRun();
+      finish(win.Diff.compare(a, b, options), a, b);
+      return;
+    }
+    running = { a: a, b: b };
+    runner.run(a, b, options);
+    win.clearTimeout(progressTimer);
+    // On the page (no worker) progress shows at once: the page may stall.
+    progressTimer = win.setTimeout(showProgress, runner.mode() === 'page' ? 0 : PROGRESS_DELAY);
+  }
+
+  function finish(res, a, b) {
+    result = res;
     compared = { a: a, b: b };
     expanded = new Set();
     current = -1;
     redraw();
-    var sum = win.Rows.summary(result, a, b).text;
-    summary.textContent = sum;
-    status.textContent = '';
+    summary.textContent = win.Rows.summary(result, a, b).text;
+    clearComparing();
+    updatePatchBar();
+    showInvisible();
+  }
+
+  // Notes on differences that can't be seen.
+  function showInvisible() {
+    var box = $('invisible');
+    var list = box.querySelector('ul');
+    var notes = win.Invisible.find(compared.a, compared.b, {
+      bomA: !!(files.a && files.a.bom),
+      bomB: !!(files.b && files.b.bom)
+    });
+    list.replaceChildren.apply(list, notes.map(function (n) {
+      var li = doc.createElement('li');
+      li.textContent = n.text;
+      li.setAttribute('data-kind', n.kind);
+      return li;
+    }));
+    box.hidden = !notes.length;
+  }
+
+  // ---------- Status line ----------
+
+  // Messages about comparing (large texts, cancelled, failed) are cleared
+  // by the next result; others (files, patches) stay until replaced.
+  var statusFromComparing = false;
+
+  function say(text, fromComparing) {
+    status.textContent = text;
+    statusFromComparing = !!fromComparing;
+  }
+
+  function clearComparing() {
+    if (statusFromComparing) say('');
+  }
+
+  // ---------- Patches ----------
+
+  // The exact text of one side as compared, with its byte order mark.
+  function exactText(side) {
+    var f = files[side];
+    return (f && f.bom ? '\ufeff' : '') + compared[side];
+  }
+
+  function makePatch() {
+    return win.Patch.unified(exactText('a'), exactText('b'), {
+      nameA: files.a ? files.a.name : '',
+      nameB: files.b ? files.b.name : '',
+      context: settings.contextLines
+    });
+  }
+
+  function updatePatchBar() {
+    var bar = $('patch-bar');
+    var note = $('patch-note');
+    if (!result) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var same = exactText('a') === exactText('b');
+    $('copy-patch').disabled = same;
+    $('download-patch').disabled = same;
+    var notes = [];
+    if (same) notes.push('The texts are exactly the same, so there is no patch.');
+    else if (win.Diff.hiddenDifferences(result) > 0 || (files.a && files.b && files.a.bom !== files.b.bom)) {
+      notes.push('The patch describes the texts exactly, including differences the options hide in the view.');
+    }
+    if (!same && ((files.a && /UTF-16/.test(files.a.encoding)) || (files.b && /UTF-16/.test(files.b.encoding)))) {
+      notes.push('The patch is UTF-8 text, while a file was UTF-16.');
+    }
+    note.textContent = notes.join(' ');
+    note.hidden = !notes.length;
+  }
+
+  function patchFileName() {
+    var f = files.b || files.a;
+    var base = f ? f.name.replace(/\.[^.\/]*$/, '') : '';
+    return (base || 'changes') + '.patch';
+  }
+
+  function copyText(text) {
+    var fallback = function () {
+      var area = doc.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.className = 'sr-only';
+      doc.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
+      area.remove();
+      return ok;
+    };
+    if (win.navigator.clipboard && win.navigator.clipboard.writeText) {
+      return win.navigator.clipboard.writeText(text).then(function () { return true; }, fallback);
+    }
+    return Promise.resolve(fallback());
+  }
+
+  function onReply(m) {
+    if (m.type === 'progress') {
+      if (m.phase === 'details' && m.total > 0) {
+        progressBar.value = m.done / m.total;
+        progressText.textContent = 'Comparing\u2026 ' + Math.round((100 * m.done) / m.total) + '%';
+      } else {
+        progressBar.removeAttribute('value');
+        progressText.textContent = 'Comparing lines\u2026';
+      }
+      return;
+    }
+    hideProgress();
+    var texts = running;
+    running = null;
+    if (m.type === 'result') finish(m.result, texts.a, texts.b);
+    else say('The comparison failed: ' + m.message, true);
+  }
+
+  function showProgress() {
+    if (!running) return;
+    progress.hidden = false;
+  }
+
+  function hideProgress() {
+    win.clearTimeout(progressTimer);
+    progress.hidden = true;
+    progressBar.removeAttribute('value');
+    progressText.textContent = 'Comparing\u2026';
+  }
+
+  // Stops a running comparison, if any (a newer one replaces it).
+  function cancelRun() {
+    if (!runner.busy()) return;
+    runner.cancel();
+    running = null;
+    hideProgress();
   }
 
   // Lays out and draws the current result. keepRow keeps that row in place.
@@ -138,7 +303,7 @@ var App = (function (win) {
     approxNote.hidden = !result.approximate;
     viewNote.hidden = mode === settings.view;
     viewNote.textContent = mode === settings.view ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
-    view.show(layout, result, settings.detail, mode, keepRow);
+    view.show(layout, result, settings.detail, mode, keepRow, settings.showWhitespace);
     if (current >= layout.changes.length) current = -1;
     view.setCurrent(-1);
     if (current >= 0) view.setCurrent(current);
@@ -146,6 +311,7 @@ var App = (function (win) {
   }
 
   function reset() {
+    cancelRun();
     result = null;
     layout = null;
     current = -1;
@@ -153,19 +319,27 @@ var App = (function (win) {
     diff.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Results will appear here.';
+    $('patch-bar').hidden = true;
+    $('invisible').hidden = true;
     approxNote.hidden = true;
     viewNote.hidden = true;
     summary.textContent = '';
     updateNav();
   }
 
+  function onEdit(e) {
+    var side = e.target === textA ? 'a' : 'b';
+    if (files[side] && !files[side].edited) { files[side].edited = true; showFileInfo(side); }
+    onType();
+  }
+
   function onType() {
     win.clearTimeout(timer);
     if (canAuto()) {
-      status.textContent = '';
+      clearComparing();
       timer = win.setTimeout(compare, AUTO_DELAY);
     } else {
-      status.textContent = 'These texts are large, so the result updates when you press Compare.';
+      say('These texts are large, so the result updates when you press Compare.', true);
     }
   }
 
@@ -181,7 +355,11 @@ var App = (function (win) {
   }
 
   function textOf(side) {
-    return big[side] !== null ? big[side] : boxes[side].value;
+    if (big[side] !== null) return big[side];
+    var value = boxes[side].value;
+    var kept = exact[side];
+    if (kept !== null && kept !== value && kept.replace(/\r\n?/g, '\n') === value) return kept;
+    return value;
   }
 
   function sizeText(text) {
@@ -202,6 +380,7 @@ var App = (function (win) {
     } else {
       big[side] = null;
       boxes[side].value = text;
+      exact[side] = text;
       boxes[side].hidden = false;
       card.hidden = true;
     }
@@ -218,6 +397,68 @@ var App = (function (win) {
     setText(side, next);
     $('big-' + side).querySelector('button').focus();
     onType();
+  }
+
+  // ---------- Files ----------
+
+  function hasFiles(e) {
+    var types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+  }
+
+  function showFileInfo(side) {
+    var box = $('file-info-' + side);
+    var f = files[side];
+    box.hidden = !f;
+    if (!f) return;
+    box.querySelector('.file-name').textContent = f.name + ' \u00b7 ' + win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.encoding +
+      (f.bom ? ' with byte order mark' : '') + (f.edited ? ' \u00b7 edited' : '');
+    var note = box.querySelector('.file-note');
+    note.textContent = f.note || '';
+    note.hidden = !f.note;
+    box.querySelector('[data-reopen]').value = f.encoding;
+  }
+
+  // Decodes the same bytes again in the chosen encoding, for this file
+  // only (the choice is not saved), and compares again.
+  function reopen(side, encoding) {
+    var f = files[side];
+    if (!f || !f.bytes) return;
+    var out = win.TextFiles.decodeAs(f.bytes, encoding);
+    files[side] = { name: f.name, size: f.size, bytes: f.bytes, encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
+    setText(side, out.text);
+    showFileInfo(side);
+    if (result || canAuto()) compare();
+    else onType();
+  }
+
+  // Reads a file into one side. Binary or unreadable files leave the box
+  // as it was and say why.
+  function openFile(side, file) {
+    var name = file.name || 'The file';
+    var refuse = function (why) {
+      say(name + ' ' + why + ', so it was not opened.');
+    };
+    if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return; }
+    say('Opening ' + name + '\u2026');
+    var read = file.arrayBuffer ? file.arrayBuffer() : new Promise(function (resolve, reject) {
+      var r = new win.FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsArrayBuffer(file);
+    });
+    read.then(function (buffer) {
+      var out = win.TextFiles.decode(new Uint8Array(buffer));
+      if (!out.ok) { refuse(out.message); return; }
+      files[side] = { name: name, size: file.size, bytes: new Uint8Array(buffer), encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
+      setText(side, out.text);
+      showFileInfo(side);
+      say('');
+      if (result || canAuto()) compare();
+      else onType();
+    }, function () {
+      refuse('could not be read');
+    });
   }
 
   // ---------- Navigation ----------
@@ -246,28 +487,82 @@ var App = (function (win) {
   // ---------- Wiring ----------
 
   Array.prototype.forEach.call(doc.querySelectorAll('[data-open-file]'), function (button) {
-    button.addEventListener('click', function () {
-      status.textContent = 'Opening files will come in a later version.';
+    var side = button.getAttribute('data-open-file');
+    var input = $('file-' + side);
+    button.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () {
+      if (input.files && input.files[0]) openFile(side, input.files[0]);
+      input.value = '';
+    });
+    // Each box also takes a dropped file.
+    var panel = button.closest('.panel');
+    panel.addEventListener('dragover', function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      panel.classList.add('drop-target');
+    });
+    panel.addEventListener('dragleave', function (e) {
+      if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop-target');
+    });
+    panel.addEventListener('drop', function (e) {
+      panel.classList.remove('drop-target');
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      openFile(side, e.dataTransfer.files[0]);
     });
   });
 
   $('compare').addEventListener('click', compare);
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-reopen]'), function (select) {
+    select.addEventListener('change', function () { reopen(select.getAttribute('data-reopen'), select.value); });
+  });
+  $('copy-patch').addEventListener('click', function () {
+    var patch = makePatch();
+    copyText(patch).then(function (ok) {
+      say(ok ? 'Patch copied.' : 'The patch could not be copied here; use Download patch instead.');
+    });
+  });
+  $('download-patch').addEventListener('click', function () {
+    var blob = new win.Blob([makePatch()], { type: 'text/x-diff' });
+    var url = win.URL.createObjectURL(blob);
+    var link = doc.createElement('a');
+    link.href = url;
+    link.download = patchFileName();
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 10000);
+    say('Patch downloaded as ' + link.download + '.');
+  });
+  $('cancel').addEventListener('click', function () {
+    cancelRun();
+    say('Comparison cancelled.', true);
+  });
   $('swap').addEventListener('click', function () {
     var a = textOf('a');
     setText('a', textOf('b'));
     setText('b', a);
+    var f = files.a;
+    files.a = files.b;
+    files.b = f;
+    showFileInfo('a');
+    showFileInfo('b');
     if (result || canAuto()) compare();
   });
   $('clear').addEventListener('click', function () {
     setText('a', '');
     setText('b', '');
+    files.a = files.b = null;
+    showFileInfo('a');
+    showFileInfo('b');
     win.clearTimeout(timer);
-    status.textContent = '';
+    say('');
     reset();
     textA.focus();
   });
-  textA.addEventListener('input', onType);
-  textB.addEventListener('input', onType);
+  textA.addEventListener('input', onEdit);
+  textB.addEventListener('input', onEdit);
   textA.addEventListener('paste', onPaste);
   textB.addEventListener('paste', onPaste);
   Array.prototype.forEach.call(doc.querySelectorAll('[data-big-edit]'), function (button) {
@@ -281,6 +576,8 @@ var App = (function (win) {
     button.addEventListener('click', function () {
       var side = button.getAttribute('data-big-remove');
       setText(side, '');
+      files[side] = null;
+      showFileInfo(side);
       boxes[side].focus();
       onType();
     });
@@ -312,8 +609,11 @@ var App = (function (win) {
   return {
     theme: theme,
     compare: compare,
+    runner: function () { return runner.mode(); },
+    busy: function () { return runner.busy(); },
     // Puts a text on one side (large texts are kept out of the text box).
     setText: function (side, text) { setText(side, String(text)); onType(); },
+    files: function () { return { a: files.a, b: files.b }; },
     state: function () {
       return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
     }

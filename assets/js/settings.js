@@ -26,7 +26,8 @@
     // How the result is shown.
     view: { type: 'choice', values: ['split', 'inline', 'changes'], default: 'split' },
     detail: { type: 'choice', values: ['lines', 'words', 'chars'], default: 'words' },
-    contextLines: { type: 'choice', values: [0, 3, 5, 10], default: 3 }
+    contextLines: { type: 'choice', values: [0, 3, 5, 10], default: 3 },
+    showWhitespace: { type: 'boolean', default: false }
   };
   var DIFF_OPTIONS = ['ignoreWhitespace', 'ignoreCase', 'ignoreBlankLines', 'normalizeLineEndings', 'normalizeUnicode'];
   var NAMES = Object.keys(SCHEMA);

@@ -33,9 +33,12 @@ test('the policy blocks all network access and plugins', () => {
   }
   for (const [d, values] of Object.entries(p)) {
     for (const v of values) {
-      assert.ok(!/^(https?:|\*|'unsafe-inline'|'unsafe-eval'|blob:)/.test(v), `${d} ${v}`);
+      assert.ok(!/^(https?:|\*|'unsafe-inline'|'unsafe-eval')/.test(v), `${d} ${v}`);
+      // blob: only lets the page start its own Blob worker.
+      if (v === 'blob:') assert.equal(d, 'worker-src', `blob: only in worker-src, not ${d}`);
     }
   }
+  assert.deepEqual(p['worker-src'], ["'self'", 'blob:']);
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'policy comes before any script');
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
 });
@@ -49,9 +52,10 @@ test('scripts are plain, local and loaded in order', () => {
   const srcs = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((a) => a.includes('src='));
   for (const attrs of srcs) assert.ok(!/type=|async|defer/.test(attrs), attrs);
   const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
-  assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
-    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/rows.js', 'assets/js/view.js',
-    'assets/js/app.js']);
+  assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/text-files.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
+    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
+    'assets/js/rows.js',
+    'assets/js/view.js', 'assets/js/runner.js', 'assets/js/app.js']);
 });
 
 test('every referenced path is relative, local and exists with the exact case', () => {
@@ -137,8 +141,8 @@ test('the inline no-flash script agrees with Theme for every case', () => {
 
 test('pure scripts each expose one global, touch no DOM, and work loaded in page order', () => {
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
-  const files = [['settings.js', 'Settings'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
-    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['rows.js', 'Rows']];
+  const files = [['settings.js', 'Settings'], ['text-files.js', 'TextFiles'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
+    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});
   const seen = [];

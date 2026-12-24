@@ -36,8 +36,10 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./diff-text.js'), require('./diff-core.js'), require('./diff-inline.js'),
       require('./diff-moves.js'));
+    module.exports.factory = factory;
   } else {
     root.Diff = factory(root.DiffText, root.DiffCore, root.DiffInline, root.DiffMoves);
+    root.Diff.factory = factory; // for building the Blob worker
   }
 }(this, function (T, C, I, Mv) {
   'use strict';
@@ -236,9 +238,26 @@
 
   // ---------- Building ops ----------
 
+  var now = typeof performance === 'object' && performance && typeof performance.now === 'function'
+    ? function () { return performance.now(); }
+    : function () { return Date.now(); };
+
+  // Compares two texts in one go.
   function compare(textA, textB, options) {
+    var job = start(textA, textB, options);
+    var step;
+    do { step = job.next(Infinity); } while (!step.done);
+    return step.result;
+  }
+
+  // Starts a comparison that can run in slices. Lines are split, aligned
+  // and checked for moves right away; job.next(sliceMs) then builds the ops
+  // for about sliceMs at a time and returns { done: false, progress:
+  // { done, total } } until it returns { done: true, result }.
+  function start(textA, textB, options) {
     var o = T.normalizeOptions(options);
-    var ctx = C.context(o);
+    // Aligning the lines may get a shorter time budget of its own.
+    var ctx = C.context({ workBudget: o.workBudget, timeBudgetMs: o.alignTimeBudgetMs });
     textA = asText(textA);
     textB = asText(textB);
     var aLines = T.splitLines(textA);
@@ -313,52 +332,96 @@
       }
     }
 
-    function hunk(as, ae, bs, be) {
+    // A block of changes, processed pair by pair so it can pause.
+    function beginHunk(as, ae, bs, be) {
       var candA = [];
       var candB = [];
       var i, j;
       for (i = as; i < ae; i++) if (!aMove[i] && !(ignoreBlank && T.isBlank(aLines[i]))) candA.push(i);
       for (j = bs; j < be; j++) if (!bMove[j] && !(ignoreBlank && T.isBlank(bLines[j]))) candB.push(j);
-      var pairs = pairLines(candA, candB, bagA, bagB, ctx, sameKey);
-      var ia = as;
-      var jb = bs;
-      for (var p = 0; p < pairs.length; p++) {
-        var pi = pairs[p][0];
-        var pj = pairs[p][1];
-        emitA(ia, pi, jb);
-        emitB(jb, pj, pi);
+      return { pairs: pairLines(candA, candB, bagA, bagB, dctx, sameKey), p: 0, ia: as, jb: bs, ae: ae, be: be };
+    }
+
+    // Works on a block until it is done (true) or the slice is used up.
+    function runHunk(h, t0, sliceMs) {
+      while (h.p < h.pairs.length) {
+        var pi = h.pairs[h.p][0];
+        var pj = h.pairs[h.p][1];
+        emitA(h.ia, pi, h.jb);
+        emitB(h.jb, pj, pi);
         push({ type: 'changed', aStart: pi, bStart: pj, a: [aLines[pi]], b: [bLines[pj]],
-          inline: I.diff(aLines[pi], bLines[pj], o, ctx) });
-        ia = pi + 1;
-        jb = pj + 1;
+          inline: I.diff(aLines[pi], bLines[pj], o, dctx) });
+        h.ia = pi + 1;
+        h.jb = pj + 1;
+        h.p++;
+        if ((h.p & 15) === 0 && h.p < h.pairs.length && now() - t0 >= sliceMs) return false;
       }
-      emitA(ia, ae, jb);
-      emitB(jb, be, ae);
+      emitA(h.ia, h.ae, h.jb);
+      emitB(h.jb, h.be, h.ae);
+      return true;
     }
 
     var pa = 0;
     var pb = 0;
-    for (var r = 0; r <= runs.length; r += 3) {
-      var ai = r < runs.length ? runs[r] : aLines.length;
-      var bj = r < runs.length ? runs[r + 1] : bLines.length;
-      var len = r < runs.length ? runs[r + 2] : 0;
-      if (ai > pa || bj > pb) hunk(pa, ai, pb, bj);
-      if (len) {
-        ops.push({ type: 'equal', aStart: ai, bStart: bj, a: aLines.slice(ai, ai + len), b: bLines.slice(bj, bj + len) });
-      }
-      pa = ai + len;
-      pb = bj + len;
+    var r = 0;
+    var cur = null; // the block of changes being worked on
+    var after = null; // the equal run that follows it
+    var total = aLines.length + bLines.length;
+    // The details get their own budget, after aligning the lines.
+    var dctx = C.context(o);
+
+    function pushEqual(e) {
+      ops.push({ type: 'equal', aStart: e.ai, bStart: e.bj, a: aLines.slice(e.ai, e.ai + e.len), b: bLines.slice(e.bj, e.bj + e.len) });
     }
 
-    return {
-      ops: ops,
-      moves: moves,
-      stats: statsOf(ops, folded, moves.length),
-      approximate: ctx.approximate,
-      options: o,
-      finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
-      work: ctx.work
-    };
+    function progress() {
+      var done = cur ? cur.ia + cur.jb : pa + pb;
+      return { done: false, progress: { done: Math.min(done, total), total: total } };
+    }
+
+    function next(sliceMs) {
+      var t0 = now();
+      for (;;) {
+        if (cur) {
+          if (!runHunk(cur, t0, sliceMs)) return progress();
+          cur = null;
+          if (after) { pushEqual(after); after = null; }
+          if (r <= runs.length && now() - t0 >= sliceMs) return progress();
+          continue;
+        }
+        if (r > runs.length) break;
+        var ai = r < runs.length ? runs[r] : aLines.length;
+        var bj = r < runs.length ? runs[r + 1] : bLines.length;
+        var len = r < runs.length ? runs[r + 2] : 0;
+        r += 3;
+        var eq = len ? { ai: ai, bj: bj, len: len } : null;
+        var gapA = pa;
+        var gapB = pb;
+        pa = ai + len;
+        pb = bj + len;
+        if (ai > gapA || bj > gapB) {
+          cur = beginHunk(gapA, ai, gapB, bj);
+          after = eq;
+          continue;
+        }
+        if (eq) pushEqual(eq);
+        if (r <= runs.length && now() - t0 >= sliceMs) return progress();
+      }
+      return {
+        done: true,
+        result: {
+          ops: ops,
+          moves: moves,
+          stats: statsOf(ops, folded, moves.length),
+          approximate: ctx.approximate || dctx.approximate,
+          options: o,
+          finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
+          work: ctx.work + dctx.work
+        }
+      };
+    }
+
+    return { next: next, total: total };
   }
 
   function statsOf(ops, folded, moves) {
@@ -377,6 +440,21 @@
     }
     s.moves = moves;
     return s;
+  }
+
+  // Lines the options hid: shown as unchanged though their text differs
+  // (case, whitespace, line endings, Unicode form), plus ignored blank
+  // lines. A patch, which describes the exact texts, includes them.
+  function hiddenDifferences(result) {
+    var n = 0;
+    var ops = result && result.ops ? result.ops : [];
+    for (var k = 0; k < ops.length; k++) {
+      var op = ops[k];
+      if (op.ignored) { n += op.a.length + op.b.length; continue; }
+      if (op.type !== 'equal') continue;
+      for (var i = 0; i < op.a.length; i++) if (op.a[i] !== op.b[i]) n++;
+    }
+    return n;
   }
 
   // ---------- Applying ----------
@@ -415,6 +493,8 @@
     ready: true,
     SIMILARITY: SIMILARITY,
     compare: compare,
+    start: start,
+    hiddenDifferences: hiddenDifferences,
     apply: apply,
     rebuild: rebuild,
     similarity: function (x, y, options) {

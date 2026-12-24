@@ -13,7 +13,8 @@
  *
  * A line entry: { kind: 'same' | 'removed' | 'added' | 'ignored',
  *   a, b (1-based line numbers, 0 when the line isn't on that side),
- *   text (the line without its ending), op (index into result.ops),
+ *   text (the line without its ending), eol (its ending: '\r\n', '\n',
+ *   '\r' or ''), op (index into result.ops),
  *   side ('a' or 'b': where text comes from), pair (part of a changed
  *   pair), moveId, moveRole ('from' | 'to'), moveStart (first line of the
  *   moved block), change (index of its block of changes, or -1) }.
@@ -48,11 +49,13 @@
   }
 
   function entry(kind, op, k, side, i, change) {
+    var raw = side === 'a' ? op.a[i] : op.b[i];
     var e = {
       kind: kind,
       a: 0,
       b: 0,
-      text: strip(side === 'a' ? op.a[i] : op.b[i]),
+      text: strip(raw),
+      eol: (EOL.exec(raw) || [''])[0],
       op: k,
       side: side,
       change: change
