@@ -77,6 +77,8 @@ async function redesign(browser, url, out) {
         if (view !== 'redline') await page.getByRole('button', { name: 'Next change' }).click();
       }
       await page.evaluate(() => document.fonts.ready);
+      // Moving to a change may scroll the page itself; show it from the top.
+      await page.evaluate(() => window.scrollTo(0, 0));
       const file = path.join(out, `${label}-${theme}.png`);
       await page.screenshot({ path: file });
       console.log(path.relative(process.cwd(), file));
