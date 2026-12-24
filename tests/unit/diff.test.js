@@ -173,3 +173,29 @@ test('a spent work budget falls back, marks the result approximate and stays exa
 test('quick fuzz sample (the full run is in test:slow)', () => {
   require('../slow/diff-fuzz.js').run(150, 2024);
 });
+
+test('a comparison run in slices gives the same result as in one go', () => {
+  const r = rng(91);
+  for (let t = 0; t < 40; t++) {
+    const a = text(r, 50 + Math.floor(r() * 200));
+    const b = mutate(r, a, 5 + Math.floor(r() * 30));
+    const whole = Diff.compare(a, b);
+    const job = Diff.start(a, b);
+    let step;
+    let slices = 0;
+    let last = 0;
+    do {
+      step = job.next(0); // the smallest slice: one block at a time
+      slices++;
+      if (!step.done) {
+        assert.ok(step.progress.done > last && step.progress.done <= step.progress.total, 'progress moves forward');
+        last = step.progress.done;
+      }
+    } while (!step.done);
+    assert.ok(slices > 1 || job.total <= 2, 'it really ran in slices');
+    const { work: w1, ...one } = whole;
+    const { work: w2, ...sliced } = step.result;
+    assert.deepEqual(sliced, one);
+    check(a, b, step.result);
+  }
+});

@@ -236,7 +236,23 @@
 
   // ---------- Building ops ----------
 
+  var now = typeof performance === 'object' && performance && typeof performance.now === 'function'
+    ? function () { return performance.now(); }
+    : function () { return Date.now(); };
+
+  // Compares two texts in one go.
   function compare(textA, textB, options) {
+    var job = start(textA, textB, options);
+    var step;
+    do { step = job.next(Infinity); } while (!step.done);
+    return step.result;
+  }
+
+  // Starts a comparison that can run in slices. Lines are split, aligned
+  // and checked for moves right away; job.next(sliceMs) then builds the ops
+  // for about sliceMs at a time and returns { done: false, progress:
+  // { done, total } } until it returns { done: true, result }.
+  function start(textA, textB, options) {
     var o = T.normalizeOptions(options);
     var ctx = C.context(o);
     textA = asText(textA);
@@ -338,27 +354,39 @@
 
     var pa = 0;
     var pb = 0;
-    for (var r = 0; r <= runs.length; r += 3) {
-      var ai = r < runs.length ? runs[r] : aLines.length;
-      var bj = r < runs.length ? runs[r + 1] : bLines.length;
-      var len = r < runs.length ? runs[r + 2] : 0;
-      if (ai > pa || bj > pb) hunk(pa, ai, pb, bj);
-      if (len) {
-        ops.push({ type: 'equal', aStart: ai, bStart: bj, a: aLines.slice(ai, ai + len), b: bLines.slice(bj, bj + len) });
+    var r = 0;
+    var total = runs.length / 3 + 1;
+
+    function next(sliceMs) {
+      var t0 = now();
+      while (r <= runs.length) {
+        var ai = r < runs.length ? runs[r] : aLines.length;
+        var bj = r < runs.length ? runs[r + 1] : bLines.length;
+        var len = r < runs.length ? runs[r + 2] : 0;
+        if (ai > pa || bj > pb) hunk(pa, ai, pb, bj);
+        if (len) {
+          ops.push({ type: 'equal', aStart: ai, bStart: bj, a: aLines.slice(ai, ai + len), b: bLines.slice(bj, bj + len) });
+        }
+        pa = ai + len;
+        pb = bj + len;
+        r += 3;
+        if (r <= runs.length && now() - t0 >= sliceMs) return { done: false, progress: { done: r / 3, total: total } };
       }
-      pa = ai + len;
-      pb = bj + len;
+      return {
+        done: true,
+        result: {
+          ops: ops,
+          moves: moves,
+          stats: statsOf(ops, folded, moves.length),
+          approximate: ctx.approximate,
+          options: o,
+          finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
+          work: ctx.work
+        }
+      };
     }
 
-    return {
-      ops: ops,
-      moves: moves,
-      stats: statsOf(ops, folded, moves.length),
-      approximate: ctx.approximate,
-      options: o,
-      finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
-      work: ctx.work
-    };
+    return { next: next, total: total };
   }
 
   function statsOf(ops, folded, moves) {
@@ -415,6 +443,7 @@
     ready: true,
     SIMILARITY: SIMILARITY,
     compare: compare,
+    start: start,
     apply: apply,
     rebuild: rebuild,
     similarity: function (x, y, options) {
