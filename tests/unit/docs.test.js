@@ -155,3 +155,15 @@ test('Word\u2019s last-rendered page markers give the pages, and win over explic
   assert.equal((await extract(build.docx([{ p: 'x' }]))).pageSource, '');
   assert.equal((await extract(read('features.odt'))).pageSource, 'breaks');
 });
+
+test('LibreOffice\u2019s soft page breaks give an .odt file its pages, and win over explicit breaks', async () => {
+  const doc = await extract(read('soft-breaks.odt'));
+  assert.equal(doc.pageSource, 'libreoffice');
+  assert.equal(doc.pages, 4);
+  assert.deepEqual(doc.paragraphs.map((p) => [p.page, p.text]), [
+    [1, 'Lease'], [1, 'Text on page one.'], [2, 'Starts page two.'], [2, 'Ends page two, goes on to page three.'],
+    [3, 'Rent'], [3, '900'], [4, 'Deposit'], [4, '1,800'], [4, 'Still page four by the soft breaks.'],
+    // The note's page isn't known; a soft break in it changes nothing.
+    [0, 'Notes'], [0, 'A note.'],
+  ]);
+});

@@ -13,9 +13,10 @@
  *   shown but not compared), table, row, cell (1-based, for table
  *   cells: one paragraph per cell, row by row), page (else 0), heading
  *   (index of the nearest heading at or before it, or -1) }.
- * Pages come from Word's markers of where pages broke when it last laid
- * the file out (pageSource 'word'), else from explicit page breaks
- * ('breaks'); with neither, page is 0 and pageSource ''.
+ * Pages come from the markers of where pages broke when the file was last
+ * laid out: Word's last-rendered page breaks (pageSource 'word') or
+ * LibreOffice's soft page breaks ('libreoffice'); else from explicit page
+ * breaks ('breaks'); with neither, page is 0 and pageSource ''.
  * text: the paragraphs one per line, which is what is compared.
  * pages: the number of pages the explicit breaks make, or 0 when the file
  * has none. notes: sentences for the file note (tracked changes read as
@@ -165,7 +166,7 @@
       paragraphs: out,
       text: out.map(function (x) { return x.text; }).join('\n') + (out.length ? '\n' : ''),
       pages: pages,
-      pageSource: rendered ? 'word' : pages ? 'breaks' : '',
+      pageSource: rendered ? flags.renderedSource : pages ? 'breaks' : '',
       notes: said
     };
   }
@@ -462,6 +463,7 @@
 
     flags.breaks = 0;
     flags.rendered = 0;
+    flags.renderedSource = 'word';
     var body = child(docXml, 'w:body');
     if (!body) throw refuse('is damaged (it has no document body)');
     blocks(body, paras, false);
@@ -554,7 +556,8 @@
   }
 
   function readOdt(contentXml, stylesXml) {
-    var flags = { breaks: 0 };
+    var flags = { breaks: 0, rendered: 0, renderedSource: 'libreoffice' };
+    var rpage = 1; // by LibreOffice's soft page breaks
     var st = odtStyles([stylesXml, child(contentXml, 'office:automatic-styles') ? contentXml : null]);
     var paras = [];
     var notes = [];
@@ -592,13 +595,22 @@
           case 'text:s': ctx.text.push(new Array(Math.min(Number(c.attrs['text:c'] || 1), 1000) + 1).join(' ')); break;
           case 'text:tab': ctx.text.push('\t'); break;
           case 'text:line-break': ctx.text.push(' '); break;
-          case 'text:soft-page-break': case 'text:change': case 'text:change-start': case 'text:change-end': break;
+          case 'text:soft-page-break':
+            if (ctx.text.join('').trim() === '') ctx.renderedBefore = true;
+            else ctx.renderedAfter = (ctx.renderedAfter || 0) + 1;
+            break;
+          case 'text:change': case 'text:change-start': case 'text:change-end': break;
           case 'text:tracked-changes': flags.tracked = true; break;
           case 'office:annotation': case 'office:annotation-end': flags.comments = true; break;
           case 'text:note': {
             var body = child(c, 'text:note-body');
             var texts = [];
+            // Soft page breaks inside a note don't move the main text.
+            var savedR = rpage;
+            var savedN = flags.rendered;
             blocks(body, texts, true, 0);
+            rpage = savedR;
+            flags.rendered = savedN;
             var t = clean(texts.join(' '));
             if (t) notes.push({ text: t, kind: 'note', marker: String(notes.length + 1) });
             break;
@@ -614,11 +626,15 @@
       if (!inCell && styleFlag(style, 'breakBefore') && paras.length) { page++; flags.breaks++; }
       var ctx = { text: [], boxes: [] };
       inline(p, ctx);
+      if (ctx.renderedBefore && (paras.length || inCell)) { rpage++; flags.rendered++; }
+      var startR = rpage;
+      rpage += ctx.renderedAfter || 0;
+      flags.rendered += ctx.renderedAfter || 0;
       var text = clean(ctx.text.join(''));
       if (text) {
         if (inCell) out.push(text);
         else {
-          var q = { text: text, kind: 'normal', page: page };
+          var q = { text: text, kind: 'normal', page: page, rpage: startR };
           if (p.name === 'text:h') { q.kind = 'heading'; q.level = Number(p.attrs['text:outline-level'] || 1); }
           else if (extra) { q.kind = 'list'; q.level = extra.level; q.marker = extra.marker; }
           out.push(q);
@@ -664,7 +680,7 @@
     function rowsOf(el, out) {
       el.children.forEach(function (c) {
         if (typeof c === 'string') return;
-        if (c.name === 'table:table-row') out.push(c);
+        if (c.name === 'table:table-row' || c.name === 'text:soft-page-break') out.push(c);
         else if (/^table:table-(header-rows|rows|row-group)$/.test(c.name)) rowsOf(c, out);
       });
       return out;
@@ -674,6 +690,7 @@
       var t = inCell ? 0 : ++tables;
       var r = 0;
       rowsOf(tbl, []).forEach(function (tr) {
+        if (tr.name === 'text:soft-page-break') { rpage++; flags.rendered++; return; }
         var rows = Math.min(Number(tr.attrs['table:number-rows-repeated'] || 1), 1000);
         r++;
         var c = 0;
@@ -683,11 +700,12 @@
           var repeat = Math.min(Number(tc.attrs['table:number-columns-repeated'] || 1), 1000);
           c++;
           var texts = [];
+          var startR = rpage;
           blocks(tc, texts, true, 0);
           var text = clean(texts.join(' '));
           if (text) {
             if (inCell) out.push(text);
-            else out.push({ text: text, kind: 'table', table: t, row: r, cell: c, page: page });
+            else out.push({ text: text, kind: 'table', table: t, row: r, cell: c, page: page, rpage: startR });
           }
           c += repeat - 1;
         });
@@ -705,6 +723,7 @@
           case 'table:table': table(c, out, inCell); break;
           case 'text:tracked-changes': flags.tracked = true; break;
           case 'office:annotation': flags.comments = true; break;
+          case 'text:soft-page-break': if (paras.length || inCell) { rpage++; flags.rendered++; } break;
           case 'text:section': case 'text:index-body': case 'text:table-of-content': case 'text:alphabetical-index':
           case 'text:illustration-index': case 'text:table-index': case 'text:object-index': case 'text:user-index':
           case 'text:bibliography': case 'draw:frame': case 'draw:text-box':

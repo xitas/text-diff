@@ -71,6 +71,20 @@ const ARABIC = {
 };
 ARABIC.v2 = ARABIC.v1.map((b, i) => (i === 1 ? { p: b.p.replace('\u062b\u0644\u0627\u062b\u064a\u0646', '\u0633\u062a\u064a\u0646') } : b));
 
+// LibreOffice's soft page breaks (where pages broke when it last laid the
+// file out): between paragraphs, inside one, between table rows, and in a
+// footnote (which must not count), with an explicit break they win over.
+const SOFT_BREAKS = [
+  { h: 1, text: 'Lease' },
+  { p: ['Text on page one.', { fn: 'A note.', fnBreak: true }] },
+  { softBreak: true },
+  { p: 'Starts page two.' },
+  { p: ['Ends page two, ', { rendered: true }, 'goes on to page three.'] },
+  { table: [['Rent', '900'], 'softBreak', ['Deposit', '1,800']] },
+  { pageBreak: true },
+  { p: 'Still page four by the soft breaks.' },
+];
+
 function fixtures() {
   const ok = build.docx([{ p: 'Hello' }]);
   return {
@@ -79,6 +93,7 @@ function fixtures() {
     'contract-v1.docx': build.docx(CONTRACT_V1),
     'contract-v2.docx': build.docx(CONTRACT_V2),
     'contract-v2.odt': build.odt(CONTRACT_V2),
+    'soft-breaks.odt': build.odt(SOFT_BREAKS),
     'arabic-v1.docx': build.docx(ARABIC.v1),
     'arabic-v2.docx': build.docx(ARABIC.v2),
     'password.docx': build.ole('EncryptedPackage'),
@@ -100,4 +115,4 @@ function fixtures() {
   };
 }
 
-module.exports = { FEATURES, CONTRACT_V1, CONTRACT_V2, URDU, ARABIC, fixtures };
+module.exports = { FEATURES, CONTRACT_V1, CONTRACT_V2, URDU, ARABIC, SOFT_BREAKS, fixtures };

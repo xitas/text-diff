@@ -91,7 +91,7 @@ test('from file://: Japanese text, its character maps loaded only then, no outsi
   expect(seen.requests.filter((r) => !r.startsWith('file:') && !r.startsWith('blob:'))).toEqual([]);
 });
 
-test('Word pages from its last layout carry a tooltip in the list of changes', async ({ page }) => {
+test('Word and LibreOffice pages from their last layout carry a tooltip in the list of changes', async ({ page }) => {
   await page.goto('./');
   const doc = (word) => build.docx([{ p: 'Page one text.' }, { p: [{ rendered: true }, `Page two says ${word}.`] }]);
   await open(page, 'a', { name: 'a.docx', mimeType: 'application/octet-stream', buffer: doc('this') });
@@ -101,4 +101,13 @@ test('Word pages from its last layout carry a tooltip in the list of changes', a
   const loc = page.locator('.change-item .change-loc');
   await expect(loc).toHaveText(['p.2']);
   await expect(loc).toHaveAttribute('title', 'Page as last laid out by Word');
+  // OpenDocument: LibreOffice's soft page breaks.
+  await page.getByRole('button', { name: 'New comparison' }).click();
+  const odt = (word) => build.odt([{ p: 'Page one text.' }, { softBreak: true }, { p: `Page two says ${word}.` }]);
+  await open(page, 'a', { name: 'a.odt', mimeType: 'application/octet-stream', buffer: odt('this') });
+  await open(page, 'b', { name: 'b.odt', mimeType: 'application/octet-stream', buffer: odt('that') });
+  await expect(page.locator('#doc-b')).toBeVisible();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(loc).toHaveText(['p.2']);
+  await expect(loc).toHaveAttribute('title', 'Page as last laid out by LibreOffice');
 });

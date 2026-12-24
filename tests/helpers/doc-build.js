@@ -5,10 +5,16 @@
 // Blocks:
 //   { h: level, text }                 a heading
 //   { p: text | runs }                 a paragraph; runs: [{ t }, { ins },
-//                                      { del }, { fn: note text },
+//                                      { del }, { fn: note text, fnBreak
+//                                      (OpenDocument: a soft page break in
+//                                      the note) },
 //                                      { comment: text }, { tab: true },
-//                                      { rendered: true } (Word's marker of
-//                                      where a page broke when laid out)]
+//                                      { rendered: true } (where a page broke
+//                                      when last laid out: Word's
+//                                      lastRenderedPageBreak, LibreOffice's
+//                                      soft-page-break)]
+//   { softBreak: true }                (OpenDocument) a soft page break
+//                                      between paragraphs
 //   { li: text, list: 'bullet' | 'number', lvl: 0 }  a list item
 //   { table: [['a', 'b'], ['c', 'd']] }
 //   { pageBreak: true }
@@ -85,9 +91,10 @@ function odt(blocks, opts = {}) {
   const span = (r) => {
     if (r.t !== undefined) return esc(r.t);
     if (r.tab) return '<text:tab/>';
+    if (r.rendered) return '<text:soft-page-break/>';
     if (r.ins !== undefined) { deleted.push(null); return `<text:change-start text:change-id="c${deleted.length}"/>${esc(r.ins)}<text:change-end text:change-id="c${deleted.length}"/>`; }
     if (r.del !== undefined) { deleted.push(r.del); return `<text:change text:change-id="c${deleted.length}"/>`; }
-    if (r.fn !== undefined) return `<text:note text:id="n1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>${esc(r.fn)}</text:p></text:note-body></text:note>`;
+    if (r.fn !== undefined) return `<text:note text:id="n1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>${r.fnBreak ? '<text:soft-page-break/>' : ''}<text:p>${esc(r.fn)}</text:p></text:note-body></text:note>`;
     if (r.comment !== undefined) return `<office:annotation><text:p>${esc(r.comment)}</text:p></office:annotation>`;
     throw new Error('bad run');
   };
@@ -96,6 +103,7 @@ function odt(blocks, opts = {}) {
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     if (b.pageBreak) { pendingBreak = true; continue; }
+    if (b.softBreak) { out.push('<text:soft-page-break/>'); continue; }
     if (b.h) { out.push(`<text:h${style()} text:outline-level="${b.h}">${esc(b.text)}</text:h>`); continue; }
     if (b.li !== undefined) {
       const kind = b.list;
@@ -106,8 +114,9 @@ function odt(blocks, opts = {}) {
       continue;
     }
     if (b.table) {
-      const cols = b.table[0].length;
-      out.push(`<table:table table:name="T"><table:table-column table:number-columns-repeated="${cols}"/>${b.table.map((row) => `<table:table-row>${row.map((c) => `<table:table-cell><text:p>${esc(c)}</text:p></table:table-cell>`).join('')}</table:table-row>`).join('')}</table:table>`);
+      const cols = b.table.find((r) => Array.isArray(r)).length;
+      // A row given as 'softBreak' is a soft page break between rows.
+      out.push(`<table:table table:name="T"><table:table-column table:number-columns-repeated="${cols}"/>${b.table.map((row) => (row === 'softBreak' ? '<text:soft-page-break/>' : `<table:table-row>${row.map((c) => `<table:table-cell><text:p>${esc(c)}</text:p></table:table-cell>`).join('')}</table:table-row>`)).join('')}</table:table>`);
       continue;
     }
     out.push(`<text:p${style()}>${runsOf(b.p).map(span).join('')}</text:p>`);

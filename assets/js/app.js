@@ -504,7 +504,8 @@ var App = (function (win) {
       loc.textContent = it.location.replace(/^Page (\d+)$/, 'p.$1');
       loc.setAttribute('dir', 'auto');
       var from = comparedDocs[it.side];
-      if (/^Page /.test(it.location) && from && from.pageSource === 'word') loc.title = 'Page as last laid out by Word';
+      var laidOut = { word: 'Word', libreoffice: 'LibreOffice' }[from && from.pageSource];
+      if (/^Page /.test(it.location) && laidOut) loc.title = 'Page as last laid out by ' + laidOut;
       var label = doc.createElement('span');
       label.className = 'change-label';
       label.setAttribute('dir', 'auto');
