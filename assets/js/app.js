@@ -16,6 +16,13 @@ var App = (function (win) {
 
   var textA = $('text-a');
   var textB = $('text-b');
+  var boxes = { a: textA, b: textB };
+
+  // Texts over this size are kept in memory instead of the text box: a
+  // text box with tens of thousands of lines makes some browsers freeze.
+  var LARGE_LINES = 10000;
+  var LARGE_CHARS = 2000000;
+  var big = { a: null, b: null };
   var status = $('status');
   var summary = $('summary');
   var announce = $('announce');
@@ -98,7 +105,7 @@ var App = (function (win) {
   // ---------- Comparing ----------
 
   function canAuto() {
-    return textA.value.length + textB.value.length <= AUTO_LIMIT;
+    return textOf('a').length + textOf('b').length <= AUTO_LIMIT;
   }
 
   function effectiveView() {
@@ -108,8 +115,8 @@ var App = (function (win) {
   function compare() {
     win.clearTimeout(timer);
     timer = 0;
-    var a = textA.value;
-    var b = textB.value;
+    var a = textOf('a');
+    var b = textOf('b');
     if (!a && !b) { reset(); return; }
     result = win.Diff.compare(a, b, win.Settings.diffOptions(settings));
     compared = { a: a, b: b };
@@ -162,6 +169,57 @@ var App = (function (win) {
     }
   }
 
+  // ---------- Large texts ----------
+
+  function isLarge(text) {
+    if (text.length > LARGE_CHARS) return true;
+    var lines = 0;
+    for (var i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) {
+      if (++lines > LARGE_LINES) return true;
+    }
+    return false;
+  }
+
+  function textOf(side) {
+    return big[side] !== null ? big[side] : boxes[side].value;
+  }
+
+  function sizeText(text) {
+    var lines = text ? text.split('\n').length - (/\n$/.test(text) ? 1 : 0) : 0;
+    var mb = text.length / 1e6;
+    return 'Large text: ' + lines.toLocaleString('en') + ' lines, ' + (mb >= 1 ? mb.toFixed(1) + ' million' : Math.round(text.length / 1000) + ' thousand') + ' characters';
+  }
+
+  // Puts a text on one side: in the text box, or in memory if it is large.
+  function setText(side, text, forceBox) {
+    var card = $('big-' + side);
+    if (!forceBox && isLarge(text)) {
+      big[side] = text;
+      boxes[side].value = '';
+      boxes[side].hidden = true;
+      card.hidden = false;
+      card.querySelector('.big-text-size').textContent = sizeText(text);
+    } else {
+      big[side] = null;
+      boxes[side].value = text;
+      boxes[side].hidden = false;
+      card.hidden = true;
+    }
+  }
+
+  // A paste that would make a text large goes to memory, not the box.
+  function onPaste(e) {
+    var box = e.target;
+    var side = box === textA ? 'a' : 'b';
+    var pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    var next = box.value.slice(0, box.selectionStart) + pasted + box.value.slice(box.selectionEnd);
+    if (!isLarge(next)) return;
+    e.preventDefault();
+    setText(side, next);
+    $('big-' + side).querySelector('button').focus();
+    onType();
+  }
+
   // ---------- Navigation ----------
 
   function updateNav() {
@@ -195,14 +253,14 @@ var App = (function (win) {
 
   $('compare').addEventListener('click', compare);
   $('swap').addEventListener('click', function () {
-    var a = textA.value;
-    textA.value = textB.value;
-    textB.value = a;
+    var a = textOf('a');
+    setText('a', textOf('b'));
+    setText('b', a);
     if (result || canAuto()) compare();
   });
   $('clear').addEventListener('click', function () {
-    textA.value = '';
-    textB.value = '';
+    setText('a', '');
+    setText('b', '');
     win.clearTimeout(timer);
     status.textContent = '';
     reset();
@@ -210,6 +268,23 @@ var App = (function (win) {
   });
   textA.addEventListener('input', onType);
   textB.addEventListener('input', onType);
+  textA.addEventListener('paste', onPaste);
+  textB.addEventListener('paste', onPaste);
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-big-edit]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-big-edit');
+      setText(side, textOf(side), true);
+      boxes[side].focus();
+    });
+  });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-big-remove]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-big-remove');
+      setText(side, '');
+      boxes[side].focus();
+      onType();
+    });
+  });
   $('options').addEventListener('change', onSettingChange);
   $('toolbar').addEventListener('change', onSettingChange);
   prev.addEventListener('click', function () { step(-1); });
@@ -237,6 +312,8 @@ var App = (function (win) {
   return {
     theme: theme,
     compare: compare,
+    // Puts a text on one side (large texts are kept out of the text box).
+    setText: function (side, text) { setText(side, String(text)); onType(); },
     state: function () {
       return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
     }

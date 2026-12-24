@@ -218,8 +218,8 @@ test('the approximate note', async ({ page }) => {
   // Very different texts that share trivial lines exhaust the budget.
   const make = (tag) => Array.from({ length: 10000 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
   await page.evaluate(([a, b]) => {
-    document.getElementById('text-a').value = a;
-    document.getElementById('text-b').value = b;
+    App.setText('a', a);
+    App.setText('b', b);
   }, [make('left'), make('right')]);
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('#approx-note')).toHaveText('This comparison is approximate because the texts are very different.');

@@ -73,7 +73,8 @@ for (const [name, width, height] of [['desktop', 1280, 800], ['phone', 390, 844]
       expect(Math.abs(a.x - b.x)).toBeLessThan(2);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    for (const box of await page.locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
+    const visible = (els) => els.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().toJSON());
+    for (const box of await page.locator('button').evaluateAll(visible)) {
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
   });

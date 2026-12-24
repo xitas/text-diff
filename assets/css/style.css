@@ -236,6 +236,27 @@ textarea::placeholder {
   opacity: 1;
 }
 
+/* A large text kept in memory instead of the text box. */
+.big-text {
+  min-height: 14rem;
+  padding: 1rem;
+  background: var(--field);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+}
+
+.big-text-size {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.big-text-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 /* ===== Buttons ===== */
 .button {
   display: inline-flex;
