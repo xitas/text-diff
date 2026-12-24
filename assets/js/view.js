@@ -161,6 +161,8 @@ var DiffView = (function (win) {
       var label = el('span', 'sr-only nocopy', win.Rows.label(entry) + '. ');
       code.appendChild(label);
       var text = el('span', 'text');
+      // Right-to-left lines (Arabic, Urdu, Hebrew) read right to left.
+      text.setAttribute('dir', 'auto');
       addSegments(text, entry);
       code.appendChild(text);
       if (entry.moveId && entry.moveStart) {
@@ -245,6 +247,64 @@ var DiffView = (function (win) {
       return entries.map(function (x) { return x.text.trim(); }).join(' ');
     }
 
+    // The document paragraph behind a line (Document layout), or null.
+    function metaOf(e) {
+      var d = state.options.docs;
+      if (!d || !e) return null;
+      var list = e.side === 'a' ? d.a : d.b;
+      var line = e.side === 'a' ? e.a : e.b;
+      return list ? list[line - 1] || null : null;
+    }
+
+    // Shows a paragraph as its kind: a heading, a list item with its
+    // marker, a table cell with where it sits, or a note. Puts the marker
+    // or label before `before`; returns words to read out first.
+    function dressParagraph(p, meta, before) {
+      if (!meta) return '';
+      var add = function (cls, text) {
+        var x = el('span', cls + ' nocopy', text);
+        x.setAttribute('dir', 'ltr');
+        p.insertBefore(x, before);
+        return x;
+      };
+      switch (meta.kind) {
+        case 'heading':
+          p.classList.add('doc-heading', 'doc-h' + Math.min(meta.level || 1, 4));
+          return 'Heading level ' + (meta.level || 1) + '. ';
+        case 'list':
+          p.classList.add('doc-list', 'doc-lvl-' + Math.min(meta.level || 1, 4));
+          if (meta.marker) add('doc-marker', meta.marker);
+          return 'List item. ';
+        case 'table':
+          p.classList.add('doc-cell');
+          add('doc-cell-label', 'Table, row ' + meta.row + ', cell ' + meta.cell);
+          return '';
+        case 'note':
+          p.classList.add('doc-note');
+          add('doc-marker', '[' + meta.marker + ']');
+          return 'Note. ';
+        default:
+          return '';
+      }
+    }
+
+    // A paragraph element: hidden label, kind, then text from fill(span).
+    function paragraphEl(cls, label, meta, fill) {
+      var p = el('p', cls);
+      p.setAttribute('dir', 'auto');
+      var sr = el('span', 'sr-only nocopy', '');
+      // Labels have their own direction, so the text alone sets the
+      // paragraph's (dir="auto" skips children with a dir of their own).
+      sr.setAttribute('dir', 'ltr');
+      p.appendChild(sr);
+      var t = el('span', 'text');
+      p.appendChild(t);
+      var said = dressParagraph(p, meta, t);
+      sr.textContent = label + '. ' + said;
+      fill(t);
+      return p;
+    }
+
     function firstWords(text) {
       var words = text.trim().split(/\s+/).slice(0, 6).join(' ');
       return words.length < text.trim().length ? words + '\u2026' : words;
@@ -262,19 +322,12 @@ var DiffView = (function (win) {
         f.appendChild(b);
         wrap.appendChild(f);
       } else if (row.redline === 'para') {
-        var p = el('p', 'para');
-        p.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel('same', row.entries) + '. '));
-        var t = el('span', 'text');
-        addText(t, joined(row.entries));
-        p.appendChild(t);
-        wrap.appendChild(p);
+        wrap.appendChild(paragraphEl('para', win.Rows.paragraphLabel('same', row.entries), metaOf(row.entries[0]),
+          function (t) { addText(t, joined(row.entries)); }));
       } else if (row.redline === 'pair') {
-        var q = el('p', 'para');
-        q.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel('changed', row.entries) + '. '));
-        var tq = el('span', 'text');
-        addPairParts(tq, row);
-        q.appendChild(tq);
-        wrap.appendChild(q);
+        var newer = row.entries.filter(function (x) { return x.side === 'b'; })[0] || row.entries[0];
+        wrap.appendChild(paragraphEl('para', win.Rows.paragraphLabel('changed', row.entries), metaOf(newer),
+          function (t) { addPairParts(t, row); }));
         e.classList.add('pair');
       } else if (row.redline === 'block') {
         var box = el('div', 'box ' + row.kind);
@@ -282,14 +335,10 @@ var DiffView = (function (win) {
         sign.setAttribute('aria-hidden', 'true');
         box.appendChild(sign);
         var body = el('div', 'box-body');
-        for (var k = 0; k < row.paras.length; k++) {
-          var para = el('p', '');
-          para.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel(row.kind, row.paras[k]) + '. '));
-          var tx = el('span', 'text');
-          addText(tx, joined(row.paras[k]));
-          para.appendChild(tx);
-          body.appendChild(para);
-        }
+        row.paras.forEach(function (entries) {
+          body.appendChild(paragraphEl('', win.Rows.paragraphLabel(row.kind, entries), metaOf(entries[0]),
+            function (t) { addText(t, joined(entries)); }));
+        });
         box.appendChild(body);
         wrap.appendChild(box);
         e.classList.add(row.kind);
@@ -301,8 +350,11 @@ var DiffView = (function (win) {
         var m = state.layout.moves[row.moveId];
         var other = row.role === 'from' ? m.to : m.from;
         var line = otherLineNo(other, row.role === 'from' ? 'to' : 'from');
-        bar.appendChild(el('span', 'move-text', '\u201c' + firstWords(row.entries[0].text) + '\u201d ' +
-          (row.role === 'to' ? 'moved here from line ' + line : 'moved to line ' + line)));
+        // The quoted words keep their own direction inside the sentence.
+        var moveText = el('span', 'move-text', '\u201c');
+        moveText.appendChild(el('bdi', '', firstWords(row.entries[0].text)));
+        moveText.appendChild(doc.createTextNode('\u201d ' + (row.role === 'to' ? 'moved here from line ' + line : 'moved to line ' + line)));
+        bar.appendChild(moveText);
         var jump = el('button', 'move-link nocopy', row.role === 'to' ? 'Go to the old place' : 'Go to the new place');
         jump.type = 'button';
         jump.setAttribute('data-target', String(other));
@@ -317,13 +369,15 @@ var DiffView = (function (win) {
         bar.appendChild(toggle);
         if (shown) {
           var lines = el('div', 'moved-lines');
-          for (var x = 0; x < row.entries.length; x++) {
+          row.entries.forEach(function (en) {
             var mp = el('p', 'para');
+            mp.setAttribute('dir', 'auto');
             var mt = el('span', 'text');
-            addText(mt, row.entries[x].text);
             mp.appendChild(mt);
+            dressParagraph(mp, metaOf(en), mt);
+            addText(mt, en.text);
             lines.appendChild(mp);
-          }
+          });
           bar.appendChild(lines);
         }
         wrap.appendChild(bar);

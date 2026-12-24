@@ -1,0 +1,2 @@
+/* pdf.js 6.5.438 character map Adobe-GB1-0 (Apache-2.0: see ../LICENSE). Made by tools/vendor-pdfjs.js. */
+(self.PdfjsCMaps = self.PdfjsCMaps || {})["Adobe-GB1-0"] = "AuBSQ29weXJpZ2h0IDE5OTAtMjAwOSBBZG9iZSBTeXN0ZW1zIEluY29ycG9yYXRlZC4KQWxsIHJpZ2h0cyByZXNlcnZlZC4KU2VlIC4vTElDRU5TRQEBAAC9f3EfAACBfwCBf4IAgX+EAIF/hgCBf4gAgX+KAIF/jACBf44AgX+QAIF/kgCBf5QAgX+WAIF/mACBf5oAgX+cAIF/ngCBf6AAgX+iAIF/pACBf6YAgX+oAIF/qgCBf6wAgX+uAIF/sACBf7IAgX+0AIF/tgCBf7gAgX+6ACS8AA==";

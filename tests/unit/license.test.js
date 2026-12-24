@@ -27,8 +27,10 @@ test('package.json is private, licensed and has test-only dev dependencies', () 
   assert.equal(pkg.private, true);
   assert.equal(pkg.license, 'PolyForm-Noncommercial-1.0.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
-  // Playwright for the browser tests, jsdiff as an independent check of the engine.
-  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'diff']);
+  // Playwright for the browser tests, jsdiff as an independent check of the
+  // engine, and pdfjs-dist as the source of the vendored pdf.js (checked by
+  // the vendor test and npm audit; the page never loads it from here).
+  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'diff', 'pdfjs-dist']);
   for (const v of Object.values(pkg.devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/, 'pinned exactly');
   for (const s of ['test', 'test:slow', 'test:browser']) assert.ok(pkg.scripts[s], s);
 });

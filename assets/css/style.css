@@ -43,6 +43,7 @@
   --hatch: #2e2e2e;
   --map-changed: #9a9a9a;
   --map-frame: #8c8c8c;
+  --backdrop: rgba(10, 10, 10, 0.6);
 }
 
 /* ===== Colors: light ===== */
@@ -82,6 +83,7 @@
   --hatch: #dedede;
   --map-changed: #6e6e6e;
   --map-frame: #767676;
+  --backdrop: rgba(30, 30, 30, 0.35);
 }
 
 
@@ -462,6 +464,11 @@ main {
   border-right: 1px solid var(--line);
 }
 
+/* No line numbers beside a document or large-text card. */
+.pane-body:has(> textarea[hidden]) .gutter {
+  display: none;
+}
+
 .gutter-inner div {
   padding-right: 0.625rem;
 }
@@ -527,6 +534,24 @@ textarea::placeholder {
 }
 
 /* A large text kept in memory instead of the text box. */
+/* Reading a PDF: progress and Cancel in the pane. */
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.reading progress {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  accent-color: var(--text);
+}
+
 .big-text {
   flex: 1;
   padding: 1rem;
@@ -690,6 +715,63 @@ kbd {
 .chip-file.drop-target {
   border-color: var(--text-muted);
   text-decoration-color: currentColor;
+}
+
+/* A document's chip in the file bar: its extracted text. */
+.chip-action {
+  font-size: 0.8125rem;
+}
+
+/* The extracted text of a document, read-only. */
+.extracted {
+  width: min(60rem, 94vw);
+  height: min(46rem, 88vh);
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.75rem;
+}
+
+.extracted[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.extracted::backdrop {
+  background: var(--backdrop);
+}
+
+.extracted-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.extracted-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.extracted .note {
+  margin: 0;
+}
+
+.extracted textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 10rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
 }
 
 /* Asking before typed text is cleared (never a browser dialog). */
@@ -1243,6 +1325,180 @@ ins.word {
 }
 
 /* ===== Change map ===== */
+/* ===== Document layout: the sidebar (mockup B) ===== */
+.doc-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1rem;
+  width: 17.5rem;
+  height: max(20rem, calc(100vh - 17.5rem));
+  margin: 0 1rem 0 1.25rem;
+  overflow-y: auto;
+}
+
+.side-card {
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-radius: 1rem;
+}
+
+.side-title {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.summary-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.summary-counts div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.summary-counts dt {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.summary-counts dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.summary-counts .added dd {
+  color: var(--added-text);
+}
+
+.summary-counts .removed dd {
+  color: var(--removed-text);
+}
+
+.summary-bar {
+  display: flex;
+  height: 0.375rem;
+  margin: 1rem 0 0.75rem;
+  overflow: hidden;
+  background: var(--seg-bg);
+  border-radius: 1rem;
+}
+
+.summary-bar span {
+  display: block;
+  height: 100%;
+}
+
+.summary-bar .added { background: var(--added-text); }
+.summary-bar .removed { background: var(--removed-text); }
+.summary-bar .changed { background: var(--map-changed); }
+.summary-bar .moved { background: var(--move-border); }
+
+.summary-percent,
+.summary-pages {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.change-list ol {
+  margin: 0 -0.625rem;
+  padding: 0;
+  list-style: none;
+}
+
+.change-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.4375rem 0.625rem;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0.625rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.change-item:hover {
+  background: var(--button-hover);
+}
+
+/* The current change: a solid inverted fill. */
+.change-item[aria-current="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.change-loc {
+  flex: none;
+  min-width: 2.25rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.change-item[aria-current="true"] .change-loc {
+  color: inherit;
+}
+
+.change-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.change-sign {
+  flex: none;
+  font-weight: 600;
+}
+
+.change-sign.added { color: var(--added-text); }
+.change-sign.removed { color: var(--removed-text); }
+.change-item[aria-current="true"] .change-sign { color: inherit; }
+
+#doc-more {
+  margin-top: 0.5rem;
+}
+
+.sheet-head,
+.sheet-open {
+  display: none;
+}
+
+/* Document paragraphs in Redline: headings, list items, table cells. */
+.redline .doc-heading .text {
+  font-weight: 600;
+}
+
+.redline .doc-h1 { font-size: 1.375rem; }
+.redline .doc-h2 { font-size: 1.1875rem; }
+.redline .doc-h3 { font-size: 1.0625rem; }
+.redline .doc-lvl-2 { padding-left: 1.5rem; }
+.redline .doc-lvl-3 { padding-left: 3rem; }
+.redline .doc-lvl-4 { padding-left: 4.5rem; }
+
+.doc-marker {
+  margin-right: 0.5em;
+  color: var(--text-muted);
+}
+
+.doc-cell-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
 .change-map {
   position: relative;
   flex: none;
@@ -1509,6 +1765,41 @@ del {
 
   .results {
     padding-bottom: 4rem;
+  }
+
+  /* The sidebar becomes a Changes sheet, opened from the bottom bar. */
+  .doc-sidebar {
+    display: none;
+  }
+
+  .doc-sidebar.open {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    width: auto;
+    height: auto;
+    max-height: 80vh;
+    margin: 0;
+    padding: 0.75rem;
+    background: var(--bg);
+    border-top: 1px solid var(--control-border);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  .sheet-head {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .sheet-open:not([hidden]) {
+    display: inline-flex;
+  }
+
+  .change-item {
+    min-height: 2.75rem;
   }
 
   /* Touch targets of at least 44px. */

@@ -2,7 +2,7 @@
 // Screenshots in both themes at desktop and phone width, taken in
 // Playwright's own Chromium (never the screen). Saved to screenshots/.
 //
-//   node tools/screenshots.js [redesign | views | files] [outDir]
+//   node tools/screenshots.js [redesign | documents | views | files] [outDir]
 //
 //   node tools/screenshots.js
 
@@ -87,6 +87,46 @@ async function redesign(browser, url, out) {
   }
 }
 
+// Documents: two Word files in the Document layout (dark and light,
+// desktop and phone, with the phone's Changes sheet), and two Urdu PDFs.
+const DOCS = path.join(__dirname, '..', 'tests', 'fixtures', 'documents');
+const DOC_SHOTS = [
+  ['document', 'desktop', ['contract-v1.docx', 'contract-v2.docx'], false],
+  ['document-phone', 'phone', ['contract-v1.docx', 'contract-v2.docx'], false],
+  ['document-phone-sheet', 'phone', ['contract-v1.docx', 'contract-v2.docx'], true],
+  ['document-rtl', 'desktop', ['urdu-v1.pdf', 'urdu-v2.pdf'], false],
+];
+
+async function documents(browser, url, out) {
+  for (const theme of ['dark', 'light']) {
+    for (const [label, size, names, sheet] of DOC_SHOTS) {
+      if (label === 'document-rtl' && theme === 'light') continue;
+      const context = await browser.newContext({ viewport: size === 'phone' ? { width: 390, height: 844 } : { width: 1280, height: 860 },
+        deviceScaleFactor: size === 'phone' ? 2 : 1, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await page.addInitScript((t) => localStorage.setItem('text-diff.theme', t), theme);
+      await page.goto(url);
+      await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+      for (const [i, name] of names.entries()) {
+        const side = i ? 'b' : 'a';
+        await page.locator(`#file-${side}`).setInputFiles(path.join(DOCS, name));
+        await page.waitForFunction((s) => !document.getElementById(`doc-${s}`).hidden, side);
+      }
+      await page.getByRole('button', { name: 'Compare', exact: true }).click();
+      await page.waitForFunction(() => !App.busy() && document.querySelector('#diff .row'));
+      await page.getByRole('button', { name: 'Next change' }).click();
+      if (names.length && /contract/.test(names[0])) await page.getByRole('button', { name: 'Next change' }).click();
+      if (sheet) await page.locator('#sheet-open').click();
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const file = path.join(out, `${label}-${theme}.png`);
+      await page.screenshot({ path: file });
+      console.log(path.relative(process.cwd(), file));
+      await context.close();
+    }
+  }
+}
+
 (async () => {
   const out = OUT_DIR || OUT;
   fs.mkdirSync(out, { recursive: true });
@@ -95,7 +135,8 @@ async function redesign(browser, url, out) {
   const url = `http://127.0.0.1:${server.address().port}${BASE}`;
   const browser = await chromium.launch();
   try {
-    if (SCENARIO === 'redesign') { await redesign(browser, url, out); return; }
+    if (SCENARIO === 'redesign') { await redesign(browser, url, out); await documents(browser, url, out); return; }
+    if (SCENARIO === 'documents') { await documents(browser, url, out); return; }
     for (const theme of ['dark', 'light']) {
       for (const [size, viewport] of Object.entries(SIZES)) {
         for (const view of SCENARIO === 'files' ? ['split'] : ['split', 'inline', 'changes']) {

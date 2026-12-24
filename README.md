@@ -14,6 +14,16 @@ Try it at https://xitas.github.io/text-diff/.
 
 <img src="docs/images/phone-results-dark.png" width="300" alt="Results on a phone in the dark theme, with the Original, Changed and Result tabs and the bottom navigation bar">
 
+![Two Word files in the Document layout, dark theme: the summary card and list of changes beside the Redline view, with headings, list items and table cells](docs/images/document-dark.png)
+
+![Two Urdu PDFs compared: the text reads right to left and one changed word is marked](docs/images/document-rtl-dark.png)
+
+## Documents
+
+Besides plain text, Text Diff reads PDF, Word (.docx) and OpenDocument (.odt) files, also in your browser. It compares their text paragraph by paragraph and shows where each change is: the page when it is known, otherwise the nearest heading. Headings, list items and table cells keep their kind, and right-to-left text (Arabic, Urdu, Hebrew) reads right to left. View extracted text shows exactly what was compared.
+
+Tracked changes in Word files are read as accepted; comments, headers and footers are left out. Old .doc and .xls files, password-protected files and scanned PDFs without a text layer can't be compared, and the page says why.
+
 ## Development
 
 No build step. Open `index.html` directly, or serve it the way GitHub Pages does:
@@ -25,7 +35,25 @@ npm test               # unit tests
 npm run test:slow      # large generated tests
 npm run test:browser   # Chromium and Firefox
 npm run screenshots    # the screenshots above, from Playwright's own browser
+node tools/make-fixtures.js       # the small Word and OpenDocument test files
+node tools/make-pdf-fixtures.js   # the Urdu test PDFs (made once, then committed)
 ```
+
+## Third-party code
+
+PDFs are read with [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 by Mozilla, under the Apache License 2.0 (in [assets/vendor/pdfjs/LICENSE](assets/vendor/pdfjs/LICENSE)). It is kept in the repository and loaded only when a PDF is opened, never from another site.
+
+Since pdf.js ships only as ES modules, which browsers won't load from a page opened as a file, `tools/vendor-pdfjs.js` turns its legacy build into one plain script with three mechanical edits: the final `export {…}` becomes a `return {…}`, `import.meta.url` (used only by Node code and optional image decoders) becomes `""`, and pdf.js's worker global stays inside the script. Each of its character maps (for Chinese, Japanese and Korean PDFs) becomes a small script of its own, loaded only when a PDF needs it.
+
+To update pdf.js:
+
+```sh
+npm install --save-dev --save-exact pdfjs-dist@<version>
+node tools/vendor-pdfjs.js
+npm test
+```
+
+A unit test checks that the vendored files match what the tool makes from the pinned version, and the CI runs `npm audit` so a new pdf.js advisory fails the build.
 
 ## License
 

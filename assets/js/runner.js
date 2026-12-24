@@ -10,6 +10,8 @@
  *    can't start: Chromium from file://. It keeps the page's policy, so it
  *    can't make network requests either;
  * 3. the page itself, in slices, if neither starts.
+ * Word and OpenDocument files are read the same way (extract), in the
+ * worker when there is one.
  * Exposes one global: Runner. */
 var Runner = (function (win) {
   'use strict';
@@ -32,6 +34,8 @@ var Runner = (function (win) {
     var pending = null; // the newest request, to replay if the worker fails
     var pageServe = null;
     var kindIndex = 0; // which kind of worker started, to restart the same
+    var extracts = {}; // document reads waiting for a reply, by xid
+    var lastXid = 0;
 
     function pageMode() {
       if (worker) {
@@ -52,7 +56,8 @@ var Runner = (function (win) {
     function blobUrl() {
       var src = win.Jobs.workerSource({
         DiffText: win.DiffText, DiffCore: win.DiffCore, DiffInline: win.DiffInline,
-        DiffMoves: win.DiffMoves, Diff: win.Diff, Jobs: win.Jobs
+        DiffMoves: win.DiffMoves, Diff: win.Diff, Jobs: win.Jobs,
+        Xml: win.Xml, Zip: win.Zip, Docs: win.Docs
       });
       return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
     }
@@ -102,10 +107,45 @@ var Runner = (function (win) {
         worker = null;
         startWorker(k + 1);
         if (replay) send(replay);
+        resendExtracts();
       };
     }
 
+    // Document reads still waiting go to the new worker (or the page).
+    function resendExtracts() {
+      Object.keys(extracts).forEach(function (xid) { sendExtract(Number(xid)); });
+    }
+
+    function sendExtract(xid) {
+      var job = extracts[xid];
+      if (worker) { worker.postMessage({ type: 'extract', xid: xid, bytes: job.bytes }); return; }
+      win.Docs.extract(job.bytes).then(function (doc) {
+        deliver({ type: 'extracted', xid: xid, doc: doc });
+      }, function (e) {
+        deliver({ type: 'extract-error', xid: xid, message: String(e && e.message || e) });
+      });
+    }
+
+    // Reads a Word or OpenDocument file: in the worker when there is one,
+    // else on the page. Resolves with the document; rejects with an Error
+    // whose message follows the file name.
+    function extract(bytes) {
+      return new Promise(function (resolve, reject) {
+        var xid = ++lastXid;
+        extracts[xid] = { bytes: bytes, resolve: resolve, reject: reject };
+        sendExtract(xid);
+      });
+    }
+
     function deliver(m) {
+      if (win.Jobs.isExtractReply(m)) {
+        var job = extracts[m.xid];
+        if (!job) return;
+        delete extracts[m.xid];
+        if (m.type === 'extracted') job.resolve(m.doc);
+        else job.reject(new Error(m.message));
+        return;
+      }
       if (!tracker.accepts(m)) return;
       if (m.type === 'result' || m.type === 'error') {
         tracker.done(m.id);
@@ -139,6 +179,7 @@ var Runner = (function (win) {
         worker.terminate();
         worker = null;
         startWorker(kindIndex);
+        resendExtracts();
       } else if (pageServe) {
         pageServe({ type: 'cancel', id: id });
       }
@@ -148,10 +189,158 @@ var Runner = (function (win) {
     return {
       run: run,
       cancel: cancel,
+      extract: extract,
       busy: function () { return tracker.current() !== 0; },
       mode: function () { return mode; }
     };
   }
 
-  return { create: create };
+  // ---------- PDFs ----------
+
+  var PDFJS = 'assets/vendor/pdfjs/pdfjs.js';
+  var CMAPS = 'assets/vendor/pdfjs/cmaps/';
+  var PDF_WORKER = 'assets/js/pdf-worker.js';
+  var PDF_KINDS = ['worker', 'blob-worker', 'page'];
+  var pdfKind = 0; // the first kind of PDF reader worth trying
+  var scripts = {};
+
+  // Loads a script of the page once (a plain script, allowed by the policy
+  // from file:// too). Resolves when it has run.
+  function loadScript(src) {
+    if (!scripts[src]) {
+      scripts[src] = new Promise(function (resolve, reject) {
+        var el = win.document.createElement('script');
+        el.src = src;
+        el.onload = function () { resolve(); };
+        el.onerror = function () { delete scripts[src]; el.remove(); reject(new Error('could not load ' + src)); };
+        win.document.head.appendChild(el);
+      });
+    }
+    return scripts[src];
+  }
+
+  // A character map, loaded only when a PDF asks for it.
+  function loadCMap(name) {
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) return Promise.reject(new Error('bad map name'));
+    if (win.PdfjsFactory && win.PdfjsFactory.cmaps && win.PdfjsFactory.cmaps.indexOf(name) === -1) return Promise.reject(new Error('no such map'));
+    return loadScript(CMAPS + name + '.js').then(function () {
+      var b64 = win.PdfjsCMaps && win.PdfjsCMaps[name];
+      if (typeof b64 !== 'string') throw new Error('map missing');
+      var bin = win.atob(b64);
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    });
+  }
+
+  function blobPdfWorker() {
+    return loadScript(PDFJS).then(function () {
+      var src = [
+        "'use strict';",
+        'var PdfjsFactory = ' + win.PdfjsFactory.toString() + ';',
+        'var PdfText = (' + win.PdfText.factory + ')();',
+        'PdfText.serve(self, PdfjsFactory);'
+      ].join('\n');
+      return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
+    });
+  }
+
+  // Reads a PDF: in a worker of its own (the file worker, else a Blob
+  // worker built from the scripts loaded here), else on the page.
+  // onProgress(done, total) after each page. Returns { promise, cancel,
+  // mode() }; the promise rejects with refused: true or cancelled: true.
+  function readPdf(bytes, onProgress) {
+    var worker = null;
+    var url = null;
+    var stopped = false;
+    var mode = PDF_KINDS[pdfKind];
+    var settle = null;
+    var promise = new Promise(function (resolve, reject) { settle = { resolve: resolve, reject: reject }; });
+    var fail = function (message, refused, cancelled) {
+      var e = new Error(message);
+      e.refused = !!refused;
+      e.cancelled = !!cancelled;
+      settle.reject(e);
+    };
+    var stopWorker = function () {
+      if (worker) { worker.onmessage = null; worker.onerror = null; worker.terminate(); worker = null; }
+      if (url) { win.URL.revokeObjectURL(url); url = null; }
+    };
+
+    function start(k) {
+      if (stopped) return;
+      mode = PDF_KINDS[k];
+      if (mode === 'page') { onPage(); return; }
+      var made = mode === 'worker' ? Promise.resolve(PDF_WORKER) : blobPdfWorker();
+      made.then(function (src) {
+        if (stopped) return;
+        if (mode === 'blob-worker') url = src;
+        try {
+          worker = new win.Worker(src);
+        } catch (e) {
+          stopWorker();
+          pdfKind = Math.max(pdfKind, k + 1);
+          start(k + 1);
+          return;
+        }
+        var started = false;
+        worker.onerror = function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          stopWorker();
+          // A worker that never started: try the next kind from now on.
+          if (!started) { pdfKind = Math.max(pdfKind, k + 1); start(k + 1); } else fail('could not be read', true);
+        };
+        worker.onmessage = function (e) {
+          var m = e.data || {};
+          switch (m.type) {
+            case 'pdf-ready':
+              started = true;
+              if (url) { win.URL.revokeObjectURL(url); url = null; }
+              worker.postMessage({ type: 'read', bytes: bytes });
+              break;
+            case 'pdf-progress': if (onProgress) onProgress(m.done, m.total); break;
+            case 'cmap-request':
+              loadCMap(m.name).then(function (data) {
+                if (worker) worker.postMessage({ type: 'cmap', name: m.name, data: data });
+              }, function () {
+                if (worker) worker.postMessage({ type: 'cmap', name: m.name, error: true });
+              });
+              break;
+            case 'pdf': stopWorker(); settle.resolve(m.doc); break;
+            case 'pdf-error': stopWorker(); fail(m.message, m.refused); break;
+            default: break; // pdf.js's own worker messages
+          }
+        };
+      }, function () {
+        start(k + 1);
+      });
+    }
+
+    function onPage() {
+      Promise.all([loadScript(PDFJS)]).then(function () {
+        return win.PdfText.extract(win.PdfjsFactory(), bytes, {
+          progress: onProgress,
+          cancelled: function () { return stopped; },
+          cmap: loadCMap
+        });
+      }).then(function (doc) { settle.resolve(doc); }, function (e) {
+        if (e && e.cancelled) return;
+        fail(String(e && e.message || e), true);
+      });
+    }
+
+    start(pdfKind);
+    return {
+      promise: promise,
+      mode: function () { return mode; },
+      cancel: function () {
+        if (stopped) return;
+        stopped = true;
+        stopWorker();
+        fail('Reading the PDF was cancelled', false, true);
+      }
+    };
+  }
+
+  return { create: create, readPdf: readPdf, loadScript: loadScript };
 }(window));

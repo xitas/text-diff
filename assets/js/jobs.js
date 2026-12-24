@@ -4,10 +4,16 @@
  *
  * Messages to the runner:   { type: 'compare', id, a, b, options }
  *                           { type: 'cancel', id }
+ *                           { type: 'extract', xid, bytes }
  * Messages from the runner: { type: 'ready' }
  *                           { type: 'progress', id, phase, done, total }
  *                           { type: 'result', id, result }
  *                           { type: 'error', id, message }
+ *                           { type: 'extracted', xid, doc }
+ *                           { type: 'extract-error', xid, message }
+ *
+ * 'extract' reads a Word or OpenDocument file (Docs.extract); its replies
+ * carry the request's own xid and don't take part in "newest wins".
  *
  * Every comparison has an id; only replies for the newest id are used, so
  * a newer comparison always wins over an older one still running.
@@ -22,6 +28,7 @@
   'use strict';
 
   var REPLIES = ['ready', 'progress', 'result', 'error'];
+  var EXTRACT_REPLIES = ['extracted', 'extract-error'];
 
   function request(id, a, b, options) {
     return { type: 'compare', id: id, a: a, b: b, options: options || {} };
@@ -30,7 +37,12 @@
   function isRequest(m) {
     if (!m || typeof m !== 'object') return false;
     if (m.type === 'cancel') return typeof m.id === 'number';
+    if (m.type === 'extract') return typeof m.xid === 'number' && ArrayBuffer.isView(m.bytes);
     return m.type === 'compare' && typeof m.id === 'number' && typeof m.a === 'string' && typeof m.b === 'string';
+  }
+
+  function isExtractReply(m) {
+    return !!m && typeof m === 'object' && EXTRACT_REPLIES.indexOf(m.type) !== -1 && typeof m.xid === 'number';
   }
 
   function isReply(m) {
@@ -50,12 +62,13 @@
     };
   }
 
-  // Answers requests. Diff: the engine. post(message): sends a reply.
+  // Answers requests. Diff: the engine; Docs: the document reader (for
+  // 'extract'; may be left out). post(message): sends a reply.
   // schedule(fn, first): runs fn soon, after letting other work happen;
   // first is true before the job's first step. sliceMs:
   // how long each slice of work may take before yielding.
   // Returns onMessage(message).
-  function serve(Diff, post, schedule, sliceMs) {
+  function serve(Diff, post, schedule, sliceMs, Docs) {
     var current = 0;
     function run(m) {
       current = m.id;
@@ -95,8 +108,15 @@
       if (current === id) current = 0;
       post({ type: 'error', id: id, message: String(e && e.message || e) });
     }
+    function extract(m) {
+      var done = function (doc) { post({ type: 'extracted', xid: m.xid, doc: doc }); };
+      var failed = function (e) { post({ type: 'extract-error', xid: m.xid, message: String(e && e.message || e) }); };
+      if (!Docs) { failed(new Error('could not be read here')); return; }
+      Docs.extract(m.bytes).then(done, failed);
+    }
     return function onMessage(m) {
       if (!isRequest(m)) return;
+      if (m.type === 'extract') { extract(m); return; }
       if (m.type === 'cancel') { if (m.id === current) current = 0; return; }
       run(m);
     };
@@ -105,17 +125,21 @@
   // The code of a worker built from modules already loaded on the page,
   // for a Blob URL worker where no script can be fetched (Chromium from
   // file://). m: { DiffText, DiffCore, DiffInline, DiffMoves, Diff, Jobs },
-  // each with its .factory. It serves exactly like diff-worker.js.
+  // each with its .factory, and Xml, Zip and Docs for reading documents.
+  // It serves exactly like diff-worker.js.
   function workerSource(m) {
     return [
       "'use strict';",
+      'var Xml = (' + m.Xml.factory + ')();',
+      'var Zip = (' + m.Zip.factory + ')();',
+      'var Docs = (' + m.Docs.factory + ')(Zip, Xml);',
       'var DiffText = (' + m.DiffText.factory + ')();',
       'var DiffCore = (' + m.DiffCore.factory + ')();',
       'var DiffInline = (' + m.DiffInline.factory + ')(DiffText, DiffCore);',
       'var DiffMoves = (' + m.DiffMoves.factory + ')(DiffText);',
       'var Diff = (' + m.Diff.factory + ')(DiffText, DiffCore, DiffInline, DiffMoves);',
       'var Jobs = (' + m.Jobs.factory + ')();',
-      'var onMessage = Jobs.serve(Diff, function (msg) { self.postMessage(msg); }, function (fn) { setTimeout(fn, 0); }, 50);',
+      'var onMessage = Jobs.serve(Diff, function (msg) { self.postMessage(msg); }, function (fn) { setTimeout(fn, 0); }, 50, Docs);',
       'self.onmessage = function (e) { onMessage(e.data); };',
       "self.postMessage({ type: 'ready' });"
     ].join('\n');
@@ -126,6 +150,7 @@
     request: request,
     isRequest: isRequest,
     isReply: isReply,
+    isExtractReply: isExtractReply,
     tracker: tracker,
     serve: serve
   };

@@ -3,6 +3,7 @@
 // refusing binary files.
 const { test, expect } = require('@playwright/test');
 const { compareThenEdit } = require('./helpers.js');
+const { zip } = require('../helpers/zip-write.js');
 
 const file = (name, bytes, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(bytes) });
 
@@ -70,8 +71,9 @@ test('binary files are refused and the box stays as it was', async ({ page }) =>
   await expect(page.locator('#status')).toHaveText('photo.png looks like a PNG image, not a text file, so it was not opened.');
   await expect(page.locator('#text-a')).toHaveValue('keep me\n');
   await expect(page.locator('#file-info-a')).toBeHidden();
-  await openWithButton(page, 'a', file('archive.zip', [0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0], 'application/zip'));
-  await expect(page.locator('#status')).toHaveText(/archive\.zip looks like a ZIP archive/);
+  // A ZIP archive is read as a document, which this one is not.
+  await openWithButton(page, 'a', file('archive.zip', zip([{ name: 'photo.jpg', data: 'x' }]), 'application/zip'));
+  await expect(page.locator('#status')).toHaveText('archive.zip is a ZIP archive, not a Word or OpenDocument text file, so it was not opened.');
   await expect(page.locator('#text-a')).toHaveValue('keep me\n');
 });
 

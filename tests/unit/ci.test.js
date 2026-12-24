@@ -33,12 +33,17 @@ test('the Playwright image matches the installed version', () => {
 
 test('unit tests on Node 22 and 24; browsers in parallel jobs', () => {
   const j = jobs();
-  assert.deepEqual(Object.keys(j), ['unit', 'slow', 'browser']);
+  assert.deepEqual(Object.keys(j), ['unit', 'slow', 'browser', 'audit']);
   assert.match(j.unit, /node: \[22, 24\]/);
   assert.match(j.unit, /run: npm test\n/);
   assert.match(j.slow, /run: npm run test:slow\n/);
   assert.match(j.browser, /browser: \[chromium, firefox\]/);
-  for (const job of Object.values(j)) assert.match(job, /run: npm ci\n/);
+  // The optional native canvas of pdfjs-dist is never needed.
+  for (const name of ['unit', 'slow', 'browser']) assert.match(j[name], /run: npm ci --omit=optional\n/);
+});
+
+test('an audit fails on high or critical advisories (the vendored pdf.js too)', () => {
+  assert.match(jobs().audit, /run: npm audit --omit=optional --audit-level=high\n/);
 });
 
 test('every job is under 5 minutes and every step has its own limit', () => {
