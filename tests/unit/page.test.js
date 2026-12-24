@@ -147,7 +147,7 @@ test('pure scripts each expose one global, touch no DOM, and work loaded in page
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
   const files = [['settings.js', 'Settings'], ['text-files.js', 'TextFiles'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
     ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows'],
-    ['xml.js', 'Xml'], ['zip.js', 'Zip']];
+    ['xml.js', 'Xml'], ['zip.js', 'Zip'], ['docs.js', 'Docs']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});
   const seen = [];
