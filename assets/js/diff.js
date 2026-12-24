@@ -254,7 +254,8 @@
   // { done, total } } until it returns { done: true, result }.
   function start(textA, textB, options) {
     var o = T.normalizeOptions(options);
-    var ctx = C.context(o);
+    // Aligning the lines may get a shorter time budget of its own.
+    var ctx = C.context({ workBudget: o.workBudget, timeBudgetMs: o.alignTimeBudgetMs });
     textA = asText(textA);
     textB = asText(textB);
     var aLines = T.splitLines(textA);
@@ -329,48 +330,80 @@
       }
     }
 
-    function hunk(as, ae, bs, be) {
+    // A block of changes, processed pair by pair so it can pause.
+    function beginHunk(as, ae, bs, be) {
       var candA = [];
       var candB = [];
       var i, j;
       for (i = as; i < ae; i++) if (!aMove[i] && !(ignoreBlank && T.isBlank(aLines[i]))) candA.push(i);
       for (j = bs; j < be; j++) if (!bMove[j] && !(ignoreBlank && T.isBlank(bLines[j]))) candB.push(j);
-      var pairs = pairLines(candA, candB, bagA, bagB, ctx, sameKey);
-      var ia = as;
-      var jb = bs;
-      for (var p = 0; p < pairs.length; p++) {
-        var pi = pairs[p][0];
-        var pj = pairs[p][1];
-        emitA(ia, pi, jb);
-        emitB(jb, pj, pi);
+      return { pairs: pairLines(candA, candB, bagA, bagB, dctx, sameKey), p: 0, ia: as, jb: bs, ae: ae, be: be };
+    }
+
+    // Works on a block until it is done (true) or the slice is used up.
+    function runHunk(h, t0, sliceMs) {
+      while (h.p < h.pairs.length) {
+        var pi = h.pairs[h.p][0];
+        var pj = h.pairs[h.p][1];
+        emitA(h.ia, pi, h.jb);
+        emitB(h.jb, pj, pi);
         push({ type: 'changed', aStart: pi, bStart: pj, a: [aLines[pi]], b: [bLines[pj]],
-          inline: I.diff(aLines[pi], bLines[pj], o, ctx) });
-        ia = pi + 1;
-        jb = pj + 1;
+          inline: I.diff(aLines[pi], bLines[pj], o, dctx) });
+        h.ia = pi + 1;
+        h.jb = pj + 1;
+        h.p++;
+        if ((h.p & 15) === 0 && h.p < h.pairs.length && now() - t0 >= sliceMs) return false;
       }
-      emitA(ia, ae, jb);
-      emitB(jb, be, ae);
+      emitA(h.ia, h.ae, h.jb);
+      emitB(h.jb, h.be, h.ae);
+      return true;
     }
 
     var pa = 0;
     var pb = 0;
     var r = 0;
-    var total = runs.length / 3 + 1;
+    var cur = null; // the block of changes being worked on
+    var after = null; // the equal run that follows it
+    var total = aLines.length + bLines.length;
+    // The details get their own budget, after aligning the lines.
+    var dctx = C.context(o);
+
+    function pushEqual(e) {
+      ops.push({ type: 'equal', aStart: e.ai, bStart: e.bj, a: aLines.slice(e.ai, e.ai + e.len), b: bLines.slice(e.bj, e.bj + e.len) });
+    }
+
+    function progress() {
+      var done = cur ? cur.ia + cur.jb : pa + pb;
+      return { done: false, progress: { done: Math.min(done, total), total: total } };
+    }
 
     function next(sliceMs) {
       var t0 = now();
-      while (r <= runs.length) {
+      for (;;) {
+        if (cur) {
+          if (!runHunk(cur, t0, sliceMs)) return progress();
+          cur = null;
+          if (after) { pushEqual(after); after = null; }
+          if (r <= runs.length && now() - t0 >= sliceMs) return progress();
+          continue;
+        }
+        if (r > runs.length) break;
         var ai = r < runs.length ? runs[r] : aLines.length;
         var bj = r < runs.length ? runs[r + 1] : bLines.length;
         var len = r < runs.length ? runs[r + 2] : 0;
-        if (ai > pa || bj > pb) hunk(pa, ai, pb, bj);
-        if (len) {
-          ops.push({ type: 'equal', aStart: ai, bStart: bj, a: aLines.slice(ai, ai + len), b: bLines.slice(bj, bj + len) });
-        }
+        r += 3;
+        var eq = len ? { ai: ai, bj: bj, len: len } : null;
+        var gapA = pa;
+        var gapB = pb;
         pa = ai + len;
         pb = bj + len;
-        r += 3;
-        if (r <= runs.length && now() - t0 >= sliceMs) return { done: false, progress: { done: r / 3, total: total } };
+        if (ai > gapA || bj > gapB) {
+          cur = beginHunk(gapA, ai, gapB, bj);
+          after = eq;
+          continue;
+        }
+        if (eq) pushEqual(eq);
+        if (r <= runs.length && now() - t0 >= sliceMs) return progress();
       }
       return {
         done: true,
@@ -378,10 +411,10 @@
           ops: ops,
           moves: moves,
           stats: statsOf(ops, folded, moves.length),
-          approximate: ctx.approximate,
+          approximate: ctx.approximate || dctx.approximate,
           options: o,
           finalNewline: { a: T.eolOf(textA) !== '' || textA === '', b: T.eolOf(textB) !== '' || textB === '' },
-          work: ctx.work
+          work: ctx.work + dctx.work
         }
       };
     }

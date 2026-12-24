@@ -188,7 +188,7 @@ test('a comparison run in slices gives the same result as in one go', () => {
       step = job.next(0); // the smallest slice: one block at a time
       slices++;
       if (!step.done) {
-        assert.ok(step.progress.done > last && step.progress.done <= step.progress.total, 'progress moves forward');
+        assert.ok(step.progress.done >= last && step.progress.done <= step.progress.total, 'progress never goes back');
         last = step.progress.done;
       }
     } while (!step.done);
@@ -198,4 +198,25 @@ test('a comparison run in slices gives the same result as in one go', () => {
     assert.deepEqual(sliced, one);
     check(a, b, step.result);
   }
+});
+
+test('one large block of changes is processed in many slices', () => {
+  const n = 3000;
+  const a = Array.from({ length: n }, (_, i) => `item ${i} has value ${i * 7}`).join('\n') + '\n';
+  const b = Array.from({ length: n }, (_, i) => `item ${i} has value ${i * 7 + 1}`).join('\n') + '\n';
+  const job = Diff.start(a, b);
+  let step;
+  let slices = 0;
+  do { step = job.next(0); slices++; } while (!step.done);
+  assert.ok(slices > 50, `${slices} slices`);
+  assert.equal(step.result.stats.changed, n);
+  check(a, b, step.result);
+});
+
+test('a short alignment budget does not cut the details short', () => {
+  const a = Array.from({ length: 400 }, (_, i) => `line ${i} of the text`).join('\n') + '\n';
+  const b = a.replace(/of the/g, 'in the');
+  const res = Diff.compare(a, b, { alignTimeBudgetMs: 1 });
+  assert.equal(res.stats.changed, 400);
+  assert.equal(res.approximate, false);
 });

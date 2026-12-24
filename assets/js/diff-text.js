@@ -29,7 +29,8 @@
     algorithm: 'readable', // 'readable' | 'minimal' (pure Myers, no cleanup)
     detectMoves: true,
     workBudget: 40000000, // steps of the diff search before falling back
-    timeBudgetMs: 4000 // wall-clock limit before falling back
+    timeBudgetMs: 4000, // wall-clock limit before falling back
+    alignTimeBudgetMs: 0 // limit for aligning the lines alone (0: timeBudgetMs)
   };
 
   function positive(n) {
@@ -49,6 +50,7 @@
     });
     o.workBudget = has('workBudget') && positive(src.workBudget) ? src.workBudget : DEFAULTS.workBudget;
     o.timeBudgetMs = has('timeBudgetMs') && positive(src.timeBudgetMs) ? src.timeBudgetMs : DEFAULTS.timeBudgetMs;
+    o.alignTimeBudgetMs = has('alignTimeBudgetMs') && positive(src.alignTimeBudgetMs) ? Math.min(src.alignTimeBudgetMs, o.timeBudgetMs) : o.timeBudgetMs;
     return o;
   }
 
