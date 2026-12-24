@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const B = require('../helpers/bench-texts.js');
 const { timeToFirstResult, scrollSmoothness } = require('../helpers/perf-page.js');
-const { choose } = require('./helpers.js');
+const { choose, compareNow, editTexts } = require('./helpers.js');
 
 test.describe.configure({ timeout: 60000 });
 
@@ -26,14 +26,15 @@ test('a 100,000-line file: first result, smooth scrolling and working rows', asy
   await page.locator('#diff').focus();
   await page.keyboard.press('Alt+ArrowUp');
   const pos = page.locator('#position');
-  await expect(pos).toHaveText(/^Change (\d+) of \1$/);
+  await expect(pos).toHaveText(/^(\d+) of \1$/);
   await expect(page.locator('.current-box')).toBeInViewport();
 
   // Changes only: folds with large counts open in place.
   await choose(page, 'view', 'changes');
+  const label = page.locator('#diff .fold-label').first();
+  await expect(label).toHaveText(/^\u22ef [\d,]+ unchanged lines$/);
+  const hidden = Number((await label.textContent()).replace(/,/g, '').match(/\d+/)[0]);
   const fold = page.locator('#diff .fold').first();
-  await expect(fold).toHaveText(/^\u22ef [\d]+ unchanged lines$/);
-  const hidden = Number((await fold.textContent()).match(/\d+/)[0]);
   expect(hidden).toBeGreaterThan(1000);
   await fold.click();
   await expect(page.locator('#diff .row').first()).toBeVisible();
@@ -48,7 +49,7 @@ test('selecting and copying gives the plain lines, even across scrolled-away row
     App.setText('a', x);
     App.setText('b', y);
   }, [lines.join('\n') + '\n', changed.join('\n') + '\n']);
-  await page.getByRole('button', { name: 'Compare' }).click();
+  await compareNow(page);
   await choose(page, 'view', 'inline');
   await expect(page.locator('#diff .row').first()).toBeVisible();
   // Select from inside row 2 to inside row 4, then copy.
@@ -91,10 +92,13 @@ test('a large paste is kept out of the text box', async ({ page, browserName }) 
   }, [big, browserName === 'chromium']);
   await expect(page.locator('#text-a')).toBeHidden();
   await expect(page.locator('#big-a .big-text-size')).toHaveText(/^Large text: 20,000 lines, \d{3} thousand characters$/);
-  await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.locator('#text-b').fill('pasted line 1\n');
-  await page.getByRole('button', { name: 'Compare' }).click();
+  await compareNow(page);
   await expect(page.locator('#summary')).toHaveText('19999 removed');
+  // After that, edits to large texts wait for Compare.
+  await editTexts(page);
+  await page.locator('#text-b').fill('pasted line 2\n');
+  await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
   await page.locator('#big-a').getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('#text-a')).toBeVisible();
   await expect(page.locator('#text-a')).toBeFocused();

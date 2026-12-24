@@ -43,6 +43,10 @@ const TEXT = [
   ['added-text', 'panel'], ['removed-text', 'panel'],
   ['gutter-text', 'panel'], ['gutter-text', 'added-bg'], ['gutter-text', 'removed-bg'], ['gutter-text', 'filler-bg'],
   ['text', 'fold-bg'], ['text', 'filler-bg'],
+  // Redesign: chips, segmented controls, moved lines.
+  ['text', 'chip-bg'], ['text-muted', 'chip-bg'], ['text', 'seg-bg'], ['text-muted', 'seg-bg'],
+  ['text', 'moved-bg'], ['text-muted', 'moved-bg'], ['gutter-text', 'moved-bg'], ['gutter-text', 'field'],
+  ['added-text', 'bg'], ['removed-text', 'bg'],
 ];
 // Controls, focus rings and icons against what they sit on.
 const CONTROLS = [
@@ -51,6 +55,11 @@ const CONTROLS = [
   ['primary-bg', 'bg'], ['selected-bg', 'panel'],
   // Moved-block border, and the current-change outline over any row.
   ['move-border', 'panel'], ['focus', 'added-bg'], ['focus', 'removed-bg'], ['focus', 'fold-bg'],
+  // Moved bar on its gray, the current-change outline (text color), the
+  // change map's marks and frame, and controls on the segmented bar.
+  ['move-border', 'moved-bg'], ['text', 'bg'], ['text', 'added-bg'], ['text', 'removed-bg'],
+  ['added-text', 'bg'], ['removed-text', 'bg'], ['map-changed', 'bg'], ['map-frame', 'bg'],
+  ['selected-bg', 'seg-bg'], ['control-border', 'chip-bg'],
 ];
 
 for (const [name, vars] of Object.entries(themes)) {
@@ -107,10 +116,13 @@ test('no literal colors below the variable blocks', () => {
     const [, prop, value] = m;
     if (COLOR_PROPS.test(prop)) {
       checked++;
-      assert.match(value.trim(), OK, `${prop}: ${value}`);
+      // A gradient (the hatch) may be used when its colors are variables;
+      // literal colors anywhere are caught by the scan above.
+      if (/gradient\(/.test(value)) assert.match(value, /^repeating-linear-gradient\(.*var\(--[a-z-]+\)/, `${prop}: ${value}`);
+      else assert.match(value.trim(), OK, `${prop}: ${value}`);
     } else if (/^(border|border-[a-z]+|outline)$/.test(prop) && /solid|dashed|dotted/.test(value)) {
       checked++;
-      assert.match(value, /var\(--[a-z-]+\)|currentColor/, `${prop}: ${value}`);
+      assert.match(value, /var\(--[a-z-]+\)|currentColor|transparent/, `${prop}: ${value}`);
     }
   }
   assert.ok(checked > 10, 'found the color properties');

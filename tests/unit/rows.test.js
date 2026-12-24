@@ -160,6 +160,26 @@ test('every line appears exactly once in every view, for random pairs', () => {
     assert.equal(changes.changes.length, inline.changes.length);
     const hidden = changes.rows.filter((x) => x.fold).reduce((n, x) => n + x.count, 0);
     assert.equal(changes.rows.filter((x) => !x.fold).length + hidden, inline.rows.length);
+    // Redline, with its folds open: every non-blank line of each text once,
+    // in order; changes cover their rows in order; moves point at moves.
+    const folds = Rows.layout(res, 'redline', { context: 0 }).rows.filter((x) => x.fold).map((x) => x.key);
+    const red = Rows.layout(res, 'redline', { context: 0, expanded: new Set(folds) });
+    const lines = (side) => res.ops.flatMap((op) => op[side].map((l, i) => [op[side + 'Start'] + i + 1, l]))
+      .filter(([, l]) => l.trim() !== '').map(([n]) => n).sort((x, y) => x - y);
+    const entries = red.rows.flatMap((x) => x.entries);
+    const aNos = entries.filter((e) => e.kind !== 'added').map((e) => e.a);
+    const bNos = entries.filter((e) => e.kind !== 'removed').map((e) => e.b);
+    assert.deepEqual(aNos, lines('a'), 'redline A lines once, in order');
+    assert.deepEqual([...bNos].sort((x, y) => x - y), lines('b'), 'redline B lines once');
+    red.rows.forEach((x, i) => {
+      if (x.change < 0) return;
+      assert.ok(red.changes[x.change].first <= i && i <= red.changes[x.change].last, 'row inside its change');
+    });
+    red.changes.forEach((c, i) => assert.ok(c.first <= c.last && (i === 0 || red.changes[i - 1].last < c.first), 'changes in order'));
+    for (const m of Object.values(red.moves)) {
+      assert.equal(red.rows[m.from].redline, 'move');
+      assert.equal(red.rows[m.to].redline, 'move');
+    }
   }
 });
 
@@ -167,4 +187,154 @@ test('each line keeps its line ending for Show whitespace', () => {
   const res = Diff.compare('a\r\nb\rc', 'a\nb\nc\n');
   const { rows } = Rows.layout(res, 'split');
   assert.deepEqual(rows.map((r) => [r.left.eol, r.right.eol]), [['\r\n', '\n'], ['\r', '\n'], ['', '\n']]);
+});
+
+// Paragraphs separated by blank lines, each given as its lines.
+const paras = (...p) => p.map((x) => (Array.isArray(x) ? x : [x]).map((l) => l + '\n').join('')).join('\n');
+const redlineShape = (rows) => rows.map((r) => (r.fold ? `fold ${r.count} ${r.unit}` : r.redline === 'block' ? `${r.kind} ${r.paras.length}`
+  : r.redline === 'move' ? `move-${r.role} ${r.entries.length}` : `${r.redline} ${r.entries.length}`));
+
+test('redline: paragraphs grouped into pairs, blocks, moves and folds', () => {
+  const FN = ['The first moved paragraph has enough words to count as a move.', 'And a second line goes with it.'];
+  const keep = Array.from({ length: 8 }, (_, i) => `Unchanged paragraph number ${i + 1}.`);
+  const a = paras(FN, ...keep.slice(0, 4), 'The client shall pay within thirty days.', 'Old clause one.', 'Old clause two.', ...keep.slice(4));
+  const b = paras(...keep.slice(0, 4), 'The client shall pay within forty-five days.', 'New clause added.', ...keep.slice(4), FN);
+  const res = Diff.compare(a, b);
+  const { rows, changes, moves } = Rows.layout(res, 'redline', { context: 1 });
+  // One paragraph of context each side of a change; "Old clause one" and
+  // "New clause added" are similar enough to pair.
+  assert.deepEqual(redlineShape(rows), [
+    'move-from 2', 'para 1', 'fold 2 paragraph', 'para 1', 'pair 2', 'pair 2', 'removed 1', 'para 1', 'fold 2 paragraph', 'para 1', 'move-to 2',
+  ]);
+  assert.equal(changes.length, 3);
+  assert.ok(moves[1].from === 0 && moves[1].to === rows.length - 1);
+  // Blank lines are never paragraphs.
+  assert.ok(rows.every((r) => r.fold || r.entries.every((e) => e.text.trim() !== '')));
+  // With the fold opened, every unchanged paragraph shows.
+  const open = Rows.layout(res, 'redline', { context: 1, expanded: new Set(rows.filter((r) => r.fold).map((r) => r.key)) });
+  assert.equal(open.rows.filter((r) => r.redline === 'para').length, 8);
+});
+
+test('redline paragraphs: prose lines join until a blank line', () => {
+  const ids = (t) => Array.from(Rows.paragraphs(t.split('\n')));
+  assert.deepEqual(ids('one\ntwo\nthree\n\nfour\n  five'), [0, 0, 0, -1, 1, 1]);
+  assert.deepEqual(ids('a\n   \t\nb'), [0, -1, 1], 'a line of spaces is blank');
+  // List items, headings, quotes and indented code stay their own.
+  assert.deepEqual(ids('Intro line\n- dash\n* star\n+ plus\n1. dot\n2) paren\nafter'), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(ids('# Title\nText under it\n## Next\n> quoted\n> more\n    code\n\tcode\nprose'), [0, 1, 2, 3, 4, 5, 6, 7]);
+  // Not list items: no space after the marker, or too much indent.
+  assert.deepEqual(ids('start\n-5 degrees\n*bold* text\n2.5 percent\n#hashtag'), [0, 0, 0, 0, 0]);
+  // Lines in a fenced block, and the fences, stay apart; blank lines in it
+  // are still blank.
+  assert.deepEqual(ids('text\n```js\nlet a\nlet b\n\n```\nmore\nprose'), [0, 1, 2, 3, -1, 4, 5, 5]);
+  assert.deepEqual(ids('~~~\nx\n~~~'), [0, 1, 2]);
+});
+
+test('redline: a hard-wrapped paragraph with one changed line is one changed paragraph', () => {
+  const P = ['The Supplier shall deliver the goods', 'to the address given in the order', 'within thirty days of the order date.'];
+  const Q = ['The Supplier shall deliver the goods', 'to the address given in the order', 'within forty-five days of the order date.'];
+  for (const eol of ['\n', '\r\n']) {
+    const join = (x) => x.join(eol) + eol;
+    const a = join(['Intro paragraph.', '', ...P, '', 'Closing paragraph.']);
+    const b = join(['Intro paragraph.', '', ...Q, '', 'Closing paragraph.']);
+    const lay = Rows.layout(Diff.compare(a, b), 'redline', { context: 3 });
+    assert.deepEqual(redlineShape(lay.rows), ['para 1', 'pair 4', 'para 1'], JSON.stringify(eol));
+    const pair = lay.rows[1];
+    // Unchanged lines and the changed pair, in order, with line numbers.
+    assert.deepEqual(pair.entries.map((e) => `${e.kind[0]}${e.a}/${e.b}`), ['s3/3', 's4/4', 'r5/0', 'a0/5']);
+    assert.ok(pair.entries.every((e) => !/[\r\n]/.test(e.text)));
+    assert.equal(Rows.paragraphLabel('changed', pair.entries), 'Changed paragraph, old lines 3\u20135, new lines 3\u20135');
+    assert.deepEqual(lay.changes, [{ first: 1, last: 1 }]);
+    assert.deepEqual(Rows.changeKinds(lay), ['changed']);
+  }
+});
+
+test('redline: changes inside one paragraph count as one change', () => {
+  const a = paras(['Line one of the text.', 'Line two of the text.', 'Line three of the text.', 'Line four of the text.'], 'After.');
+  const b = paras(['Line one of the text!', 'Line two of the text.', 'A new line slipped in.', 'Line three of the text.', 'Line four of the text?'], 'After.');
+  const res = Diff.compare(a, b);
+  assert.ok(Rows.layout(res, 'changes').changes.length >= 2);
+  const lay = Rows.layout(res, 'redline');
+  assert.deepEqual(redlineShape(lay.rows), ['pair 7', 'para 1']);
+  assert.equal(lay.changes.length, 1);
+  assert.ok(lay.rows[0].entries.every((e) => e.change === 0));
+});
+
+test('redline: whole new and removed paragraphs, and list items, stay apart', () => {
+  const a = paras(['First paragraph, line one', 'and line two.'], ['- apples', '- pears from the market', '- plums'], 'Last.');
+  const b = paras(['First paragraph, line one', 'and line two.'], ['- apples', '- pears from the shop', '- plums'], ['A new paragraph', 'on two lines.'], 'Another new one.', 'Last.');
+  const lay = Rows.layout(Diff.compare(a, b), 'redline', { context: 3 });
+  // Each list item is its own paragraph; the two new paragraphs are one
+  // block with two paragraphs, in the right order.
+  assert.deepEqual(redlineShape(lay.rows), ['para 2', 'para 1', 'pair 2', 'para 1', 'added 2', 'para 1']);
+  const block = lay.rows[4];
+  assert.deepEqual(block.paras.map((p) => p.map((e) => e.b)), [[8, 9], [11]]);
+  assert.equal(Rows.paragraphLabel('added', block.paras[0]), 'Added paragraph, lines 8\u20139');
+  assert.equal(Rows.paragraphLabel('same', lay.rows[0].entries), 'Unchanged paragraph, lines 1\u20132');
+  assert.equal(lay.changes.length, 2);
+});
+
+test('redline: a move inside wrapped prose still points at the right rows and lines', () => {
+  const M = ['This whole paragraph about the notice period moves from the start', 'of the agreement to its very end, line breaks and all.'];
+  const mid = Array.from({ length: 6 }, (_, i) => [`Paragraph ${i + 1} first line,`, `and paragraph ${i + 1} second line.`]);
+  const a = paras(M, ...mid);
+  const b = paras(...mid, M);
+  const lay = Rows.layout(Diff.compare(a, b), 'redline', { context: 1 });
+  const from = lay.rows[lay.moves[1].from];
+  const to = lay.rows[lay.moves[1].to];
+  assert.equal(from.role, 'from');
+  assert.equal(to.role, 'to');
+  assert.equal(from.entries[0].a, 1);
+  assert.equal(to.entries[0].b, 19);
+  assert.equal(lay.changes.length, 2);
+  assert.equal(lay.changes[1].first, lay.moves[1].to);
+});
+
+test('toolbar counters and their labels', () => {
+  assert.deepEqual(Rows.counters({ added: 12, removed: 5, changed: 3, moves: 1 }), [
+    { kind: 'added', text: '+12', label: '12 added lines' },
+    { kind: 'removed', text: '\u22125', label: '5 removed lines' },
+    { kind: 'changed', text: '~3', label: '3 changed lines' },
+    { kind: 'moved', text: '\u21951', label: '1 moved block' },
+  ]);
+  assert.deepEqual(Rows.counters({ added: 1, removed: 0, changed: 0, moves: 0 }), [{ kind: 'added', text: '+1', label: '1 added line' }]);
+  assert.deepEqual(Rows.counters({ added: 0, removed: 0, changed: 0, moves: 0 }), []);
+});
+
+test('change kinds and change map marks', () => {
+  const body = Array.from({ length: 40 }, (_, i) => `steady line ${i}`);
+  const a = lines(...body.slice(0, 10), 'gone for good', ...body.slice(10, 20), 'the quick brown fox', ...body.slice(20));
+  const b = lines('brand new top line', ...body.slice(0, 10), ...body.slice(10, 20), 'the quick red fox', ...body.slice(20));
+  const lay = Rows.layout(Diff.compare(a, b), 'split');
+  const kinds = Rows.changeKinds(lay);
+  assert.deepEqual(kinds, ['added', 'removed', 'changed']);
+  // Every row 10 px tall: marks sit at their share of a 200 px strip.
+  const offsets = Float64Array.from({ length: lay.rows.length + 1 }, (_, i) => i * 10);
+  const marks = Rows.mapMarks(lay.changes, kinds, offsets, 200, 3);
+  const total = lay.rows.length * 10;
+  assert.equal(marks.length, 3);
+  assert.equal(marks[0].y, 0);
+  assert.ok(Math.abs(marks[1].y - (lay.changes[1].first * 10 / total) * 200) < 1e-9);
+  assert.ok(marks.every((m) => m.h >= 3));
+  // Close marks of one kind merge, so a huge list stays short.
+  const many = Array.from({ length: 1000 }, (_, i) => ({ first: i * 2, last: i * 2 }));
+  const huge = Float64Array.from({ length: 2001 }, (_, i) => i * 20);
+  const merged = Rows.mapMarks(many, many.map(() => 'added'), huge, 300, 3);
+  assert.ok(merged.length < 120, `${merged.length} marks`);
+  assert.equal(merged[0].change, 0);
+});
+
+test('100,000 lines: layout, kinds and marks stay fast', () => {
+  const big = Array.from({ length: 100000 }, (_, i) => `row ${i}`);
+  const b2 = big.slice();
+  for (let i = 0; i < 500; i++) b2[i * 200] = `changed ${i}`;
+  const res = Diff.compare(big.join('\n') + '\n', b2.join('\n') + '\n');
+  const t0 = performance.now();
+  const lay = Rows.layout(res, 'split');
+  const kinds = Rows.changeKinds(lay);
+  const offsets = Float64Array.from({ length: lay.rows.length + 1 }, (_, i) => i * 22);
+  const marks = Rows.mapMarks(lay.changes, kinds, offsets, 800, 3);
+  const ms = performance.now() - t0;
+  assert.ok(marks.length > 0 && marks.length <= 500);
+  assert.ok(ms < 1500, `${ms.toFixed(0)} ms`);
 });

@@ -43,7 +43,16 @@ var App = (function (win) {
   var empty = $('empty');
   var viewNote = $('view-note');
   var approxNote = $('approx-note');
-  var contextField = $('context-field');
+  var app = $('app');
+  var counters = $('counters');
+  var statusBar = $('status-bar');
+  var chip = $('invisible-chip');
+  var invisibleBox = $('invisible');
+  var moreButton = $('more');
+  var moreMenu = $('more-menu');
+  var optionsBox = $('options');
+  var optionsToggle = $('options-toggle');
+  var timing = { start: 0, background: false };
 
   var storage = null;
   try { storage = win.localStorage; } catch (e) { storage = null; }
@@ -64,6 +73,8 @@ var App = (function (win) {
   var runner = win.Runner.create(function (m) { onReply(m); });
 
   var view = win.DiffView.create(diff, {
+    map: $('change-map'),
+    onMapChange: function (index) { setCurrent(index); },
     onFold: function (key, rowIndex) {
       expanded.add(key);
       redraw(rowIndex);
@@ -84,12 +95,12 @@ var App = (function (win) {
 
   function syncControls() {
     Array.prototype.forEach.call(doc.querySelectorAll('#options input, #toolbar input, #toolbar select'), function (input) {
-      var value = settings[input.name];
+      var value = input.name === 'textFont' ? win.Settings.fontFor(settings, settings.view) : settings[input.name];
       if (input.type === 'radio') input.checked = String(value) === input.value;
       else if (input.type === 'checkbox') input.checked = value === true;
       else if (input.tagName === 'SELECT') input.value = String(value);
     });
-    contextField.hidden = settings.view !== 'changes';
+    $('options-summary').textContent = win.Settings.describe(settings).text + '.';
   }
 
   function readControl(input) {
@@ -120,8 +131,16 @@ var App = (function (win) {
 
   // ---------- Comparing ----------
 
-  function canAuto() {
+  // Results show only after the first Compare; from then on (until Clear)
+  // edits to small texts update them by themselves.
+  var live = false;
+
+  function small() {
     return textOf('a').length + textOf('b').length <= AUTO_LIMIT;
+  }
+
+  function canAuto() {
+    return live && small();
   }
 
   function effectiveView() {
@@ -138,16 +157,19 @@ var App = (function (win) {
     var b = textOf('b');
     if (!a && !b) { reset(); return; }
     var options = win.Settings.diffOptions(settings);
+    timing = { start: win.performance.now(), background: false };
     if (a.length + b.length <= SYNC_LIMIT) {
       cancelRun();
       finish(win.Diff.compare(a, b, options), a, b);
       return;
     }
+    timing.background = runner.mode() !== 'page';
     running = { a: a, b: b };
     runner.run(a, b, options);
     win.clearTimeout(progressTimer);
     // On the page (no worker) progress shows at once: the page may stall.
     progressTimer = win.setTimeout(showProgress, runner.mode() === 'page' ? 0 : PROGRESS_DELAY);
+    results.hidden = false;
   }
 
   function finish(res, a, b) {
@@ -156,10 +178,70 @@ var App = (function (win) {
     expanded = new Set();
     current = -1;
     redraw();
-    summary.textContent = win.Rows.summary(result, a, b).text;
+    var sum = win.Rows.summary(result, a, b);
+    summary.textContent = sum.text;
+    summary.classList.toggle('quiet', !sum.identical);
+    showCounters();
     clearComparing();
     updatePatchBar();
     showInvisible();
+    showStatusBar(win.performance.now() - timing.start);
+    updateFileBar();
+  }
+
+  // "+12 −5 ~3 ↕1", each read out by its label.
+  function showCounters() {
+    var items = win.Rows.counters(result.stats);
+    counters.replaceChildren.apply(counters, items.map(function (c) {
+      var span = doc.createElement('span');
+      span.className = 'count-' + c.kind;
+      // \ufe0e keeps ↕ a plain symbol, not a colored emoji.
+      span.textContent = c.text.replace('\u2195', '\u2195\ufe0e');
+      span.setAttribute('aria-label', c.label);
+      span.setAttribute('title', c.label);
+      span.setAttribute('role', 'img');
+      return span;
+    }));
+  }
+
+  // Line endings of a text in a word: LF, CRLF, CR, mixed, or none.
+  function endingsOf(text) {
+    var crlf = (text.match(/\r\n/g) || []).length;
+    var cr = (text.match(/\r(?!\n)/g) || []).length;
+    var lf = (text.match(/(^|[^\r])\n/g) || []).length;
+    var kinds = [crlf && 'CRLF', lf && 'LF', cr && 'CR'].filter(Boolean);
+    return kinds.length > 1 ? 'mixed line endings' : kinds[0] || 'no line breaks';
+  }
+
+  function encodingOf(side) {
+    return files[side] ? files[side].encoding + (files[side].bom ? ' with BOM' : '') : 'typed text';
+  }
+
+  // Encoding, line endings, ignore options, context, and how long it took.
+  function showStatusBar(ms) {
+    var pair = function (x, y) { return x === y ? x : x + ' \u2192 ' + y; };
+    var d = win.Settings.describe(settings);
+    var parts = [
+      pair(encodingOf('a'), encodingOf('b')) + ' \u00b7 ' + pair(endingsOf(compared.a), endingsOf(compared.b)),
+      d.ignored.length ? 'Ignore: ' + d.ignored.join(', ') : 'Ignore: nothing',
+      'Context: ' + settings.contextLines + (settings.contextLines === 1 ? ' line' : ' lines')
+    ];
+    var took = 'Compared in ' + Math.max(1, Math.round(ms)) + ' ms' + (timing.background ? ' in background' : '') +
+      (result.approximate ? ' \u00b7 approximate' : '');
+    statusBar.replaceChildren();
+    parts.forEach(function (t) {
+      var span = doc.createElement('span');
+      span.textContent = t;
+      statusBar.appendChild(span);
+    });
+    var gap = doc.createElement('span');
+    gap.className = 'grow';
+    statusBar.appendChild(gap);
+    var end = doc.createElement('span');
+    end.id = 'compared-in';
+    end.textContent = took;
+    statusBar.appendChild(end);
+    statusBar.hidden = false;
   }
 
   // Notes on differences that can't be seen.
@@ -176,7 +258,10 @@ var App = (function (win) {
       li.setAttribute('data-kind', n.kind);
       return li;
     }));
-    box.hidden = !notes.length;
+    // The chip opens the notes; it shows only when there are some.
+    chip.hidden = !notes.length;
+    chip.textContent = notes.length + (notes.length === 1 ? ' invisible difference' : ' invisible differences');
+    if (!notes.length) { box.hidden = true; chip.setAttribute('aria-expanded', 'false'); }
   }
 
   // ---------- Status line ----------
@@ -211,10 +296,8 @@ var App = (function (win) {
   }
 
   function updatePatchBar() {
-    var bar = $('patch-bar');
     var note = $('patch-note');
-    if (!result) { bar.hidden = true; return; }
-    bar.hidden = false;
+    if (!result) return;
     var same = exactText('a') === exactText('b');
     $('copy-patch').disabled = same;
     $('download-patch').disabled = same;
@@ -303,7 +386,11 @@ var App = (function (win) {
     approxNote.hidden = !result.approximate;
     viewNote.hidden = mode === settings.view;
     viewNote.textContent = mode === settings.view ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
-    view.show(layout, result, settings.detail, mode, keepRow, settings.showWhitespace);
+    view.show(layout, result, settings.detail, mode, keepRow, {
+      showWs: settings.showWhitespace,
+      font: win.Settings.fontFor(settings, mode)
+    });
+    results.hidden = false;
     if (current >= layout.changes.length) current = -1;
     view.setCurrent(-1);
     if (current >= 0) view.setCurrent(current);
@@ -312,6 +399,7 @@ var App = (function (win) {
 
   function reset() {
     cancelRun();
+    live = false;
     result = null;
     layout = null;
     current = -1;
@@ -319,23 +407,120 @@ var App = (function (win) {
     diff.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Results will appear here.';
-    $('patch-bar').hidden = true;
     $('invisible').hidden = true;
+    chip.hidden = true;
+    chip.setAttribute('aria-expanded', 'false');
     approxNote.hidden = true;
     viewNote.hidden = true;
     summary.textContent = '';
+    counters.replaceChildren();
+    statusBar.hidden = true;
+    results.hidden = true;
+    setScreen('start');
     updateNav();
+  }
+
+  // ---------- Screens ----------
+
+  var results = $('results');
+
+  // 'start': the editor panes; 'results': panes folded into the file bar.
+  function setScreen(screen) {
+    app.setAttribute('data-screen', screen);
+    $('file-bar').hidden = screen !== 'results';
+    $('new-confirm').hidden = true;
+    // Reopen as goes with the file: in the pane, or in the file bar.
+    ['a', 'b'].forEach(function (side) {
+      var reopenLabel = doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen');
+      var home = screen === 'results' ? $('chip-' + side) : $('file-info-' + side);
+      if (reopenLabel.parentNode !== home) home.appendChild(reopenLabel);
+      reopenLabel.hidden = !files[side];
+    });
+    if (screen === 'start') refreshGutters();
+  }
+
+  // Phones show one of Original, Changed or Result at a time.
+  function setTab(tab) {
+    app.setAttribute('data-tab', tab);
+    Array.prototype.forEach.call(doc.querySelectorAll('.phone-tabs [role="tab"]'), function (t) {
+      t.setAttribute('aria-selected', String(t.getAttribute('data-tab') === tab));
+    });
+    if (tab !== 'result') refreshGutters();
+  }
+
+  // Compare and show the results (the Compare button, Ctrl+Enter).
+  function compareAndShow() {
+    if (!textOf('a') && !textOf('b')) { say('Paste or open a text on each side first.'); return; }
+    live = true;
+    compare();
+    setScreen('results');
+    setTab('result');
+    var top = $('file-bar');
+    if (top.scrollIntoView) top.scrollIntoView({ block: 'nearest' });
+  }
+
+  function lineCount(text) {
+    if (!text) return 0;
+    return text.split('\n').length - (/\n$/.test(text) ? 1 : 0);
+  }
+
+  function plural(n, one, many) {
+    return n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
+  }
+
+  // "Original · release-notes.md · 214 lines" for the file bar.
+  function updateFileBar() {
+    ['a', 'b'].forEach(function (side) {
+      var chip2 = $('chip-' + side);
+      var t = compared ? compared[side] : textOf(side);
+      var parts = [files[side] ? files[side].name : t ? 'pasted' : 'empty', plural(lineCount(t), 'line', 'lines')];
+      if (files[side]) parts.push(files[side].encoding);
+      var label = chip2.querySelector('.chip-text') || doc.createElement('span');
+      label.className = 'chip-text';
+      label.textContent = '';
+      var name = doc.createElement('span');
+      name.className = 'side';
+      name.textContent = side === 'a' ? 'Original' : 'Changed';
+      label.appendChild(name);
+      label.appendChild(doc.createTextNode(' \u00b7 '));
+      // The name is a button that opens another file for this side only.
+      var pick = doc.createElement('button');
+      pick.type = 'button';
+      pick.className = 'chip-file';
+      pick.textContent = parts[0];
+      pick.setAttribute('data-replace', side);
+      pick.title = 'Open another file in its place, or drop one here';
+      pick.setAttribute('aria-label', name.textContent + ': ' + parts[0] + '. Open another file in its place');
+      label.appendChild(pick);
+      label.appendChild(doc.createTextNode(' \u00b7 ' + parts.slice(1).join(' \u00b7 ')));
+      if (!label.parentNode) chip2.insertBefore(label, chip2.firstChild);
+    });
+  }
+
+  // The pane header: where the text came from, and how long it is.
+  function updatePane(side) {
+    var t = textOf(side);
+    $('source-' + side).textContent = files[side] ? files[side].name + (files[side].edited ? ' (edited)' : '') : t ? 'pasted' : 'empty';
+    $('count-' + side).textContent = t ? plural(lineCount(t), 'line', 'lines') + ' \u00b7 ' + plural(t.length, 'character', 'characters') : '';
+    $('drop-' + side).hidden = !!t || big[side] !== null;
+  }
+
+  var gutters = [];
+  function refreshGutters() {
+    gutters.forEach(function (g) { g.refresh(); });
   }
 
   function onEdit(e) {
     var side = e.target === textA ? 'a' : 'b';
     if (files[side] && !files[side].edited) { files[side].edited = true; showFileInfo(side); }
+    updatePane(side);
     onType();
   }
 
   function onType() {
     win.clearTimeout(timer);
-    if (canAuto()) {
+    if (!live) return;
+    if (small()) {
       clearComparing();
       timer = win.setTimeout(compare, AUTO_DELAY);
     } else {
@@ -370,6 +555,12 @@ var App = (function (win) {
 
   // Puts a text on one side: in the text box, or in memory if it is large.
   function setText(side, text, forceBox) {
+    setTextOnly(side, text, forceBox);
+    updatePane(side);
+    if (gutters.length) refreshGutters();
+  }
+
+  function setTextOnly(side, text, forceBox) {
     var card = $('big-' + side);
     if (!forceBox && isLarge(text)) {
       big[side] = text;
@@ -408,15 +599,17 @@ var App = (function (win) {
 
   function showFileInfo(side) {
     var box = $('file-info-' + side);
+    var note = $('file-note-' + side);
     var f = files[side];
     box.hidden = !f;
+    note.hidden = !f || !f.note;
+    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f;
+    updatePane(side);
     if (!f) return;
-    box.querySelector('.file-name').textContent = f.name + ' \u00b7 ' + win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.encoding +
+    box.querySelector('.file-name').textContent = win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.encoding +
       (f.bom ? ' with byte order mark' : '') + (f.edited ? ' \u00b7 edited' : '');
-    var note = box.querySelector('.file-note');
     note.textContent = f.note || '';
-    note.hidden = !f.note;
-    box.querySelector('[data-reopen]').value = f.encoding;
+    doc.querySelector('[data-reopen="' + side + '"]').value = f.encoding;
   }
 
   // Decodes the same bytes again in the chosen encoding, for this file
@@ -467,7 +660,8 @@ var App = (function (win) {
     var total = layout ? layout.changes.length : 0;
     prev.disabled = total === 0 || current <= 0;
     next.disabled = total === 0 || current >= total - 1;
-    position.textContent = total === 0 ? '' : current < 0 ? total + (total === 1 ? ' change' : ' changes') : 'Change ' + (current + 1) + ' of ' + total;
+    position.textContent = total === 0 ? '' : current < 0 ? total + (total === 1 ? ' change' : ' changes') : (current + 1) + ' of ' + total;
+    position.setAttribute('aria-label', total === 0 ? 'No changes' : current < 0 ? position.textContent : 'Change ' + (current + 1) + ' of ' + total);
   }
 
   function setCurrent(index, scroll) {
@@ -495,7 +689,7 @@ var App = (function (win) {
       input.value = '';
     });
     // Each box also takes a dropped file.
-    var panel = button.closest('.panel');
+    var panel = button.closest('.pane');
     panel.addEventListener('dragover', function (e) {
       if (!hasFiles(e)) return;
       e.preventDefault();
@@ -513,7 +707,90 @@ var App = (function (win) {
     });
   });
 
-  $('compare').addEventListener('click', compare);
+  $('compare').addEventListener('click', compareAndShow);
+  $('edit-texts').addEventListener('click', function () {
+    setScreen('start');
+    setTab('a');
+    textA.focus();
+  });
+  Array.prototype.forEach.call(doc.querySelectorAll('.phone-tabs [role="tab"]'), function (t) {
+    t.addEventListener('click', function () { setTab(t.getAttribute('data-tab')); });
+  });
+  chip.addEventListener('click', function () {
+    var open = invisibleBox.hidden;
+    invisibleBox.hidden = !open;
+    chip.setAttribute('aria-expanded', String(open));
+  });
+
+  // The ⋯ menu.
+  function setMenu(open) {
+    moreMenu.hidden = !open;
+    moreButton.setAttribute('aria-expanded', String(open));
+    if (open) {
+      var first = moreMenu.querySelector('input, button, select');
+      if (first) first.focus();
+    }
+  }
+  moreButton.addEventListener('click', function () { setMenu(moreMenu.hidden); });
+  moreMenu.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { setMenu(false); moreButton.focus(); }
+  });
+  doc.addEventListener('click', function (e) {
+    if (!moreMenu.hidden && !moreMenu.contains(e.target) && e.target !== moreButton) setMenu(false);
+  });
+
+  // The comparison options, opened from the Compare bar or the menu.
+  function setOptions(open) {
+    optionsBox.hidden = !open;
+    optionsToggle.setAttribute('aria-expanded', String(open));
+    optionsToggle.textContent = open ? 'Hide options' : 'Options';
+  }
+  optionsToggle.addEventListener('click', function () { setOptions(optionsBox.hidden); });
+  $('menu-options').addEventListener('click', function () {
+    setMenu(false);
+    setScreen('start');
+    setTab('a');
+    setOptions(true);
+    var first = optionsBox.querySelector('input');
+    if (first) first.focus();
+  });
+
+  // Ctrl+Enter (⌘+Enter on a Mac) compares, from anywhere.
+  var mac = /Mac|iPhone|iPad/.test(win.navigator.platform || '');
+  if (mac) $('kbd-hint').replaceChildren((function () { var k = doc.createElement('kbd'); k.textContent = '\u2318'; return k; }()), doc.createTextNode(' + '), (function () { var k = doc.createElement('kbd'); k.textContent = 'Enter'; return k; }()));
+  doc.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      e.preventDefault();
+      compareAndShow();
+    }
+  });
+
+  // "Try an example": a short realistic pair with each kind of change.
+  var EXAMPLE_A = [
+    '# Release notes', '', '## Version 2.4', '', 'Released on March 3, 2026.', '',
+    '- Faster startup on older phones', '- Export to CSV and PDF', '',
+    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly on phones', '',
+    '## Settings', '', 'timeout: 30', 'retries: 3', '',
+    '## Thanks', '', 'Thanks to everyone who tested the beta.', 'We read every report you sent.', ''
+  ].join('\n');
+  var EXAMPLE_B = [
+    '# Release notes', '', '## Version 2.4', '', 'Released on March 10, 2026.', '',
+    '- Dark mode follows your system setting', '- Search works offline', '- Export to CSV and PDF', '',
+    '## Settings', '', 'timeout: 45', 'retries: 3', '',
+    '## Thanks', '', 'Thanks to everyone who reported bugs in the beta.', 'We read every report you sent.', '',
+    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly on phones', ''
+  ].join('\n');
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-example]'), function (b) {
+    b.addEventListener('click', function () {
+      files.a = files.b = null;
+      showFileInfo('a');
+      showFileInfo('b');
+      setText('a', EXAMPLE_A);
+      setText('b', EXAMPLE_B);
+      say('An example is in both boxes. Press Compare to see the changes.', true);
+      textA.focus();
+    });
+  });
   Array.prototype.forEach.call(doc.querySelectorAll('[data-reopen]'), function (select) {
     select.addEventListener('change', function () { reopen(select.getAttribute('data-reopen'), select.value); });
   });
@@ -549,8 +826,10 @@ var App = (function (win) {
     showFileInfo('a');
     showFileInfo('b');
     if (result || canAuto()) compare();
+    if (result) updateFileBar();
   });
-  $('clear').addEventListener('click', function () {
+  // Empties both sides (stopping any comparison) and shows the start screen.
+  function clearAll() {
     setText('a', '');
     setText('b', '');
     files.a = files.b = null;
@@ -559,7 +838,78 @@ var App = (function (win) {
     win.clearTimeout(timer);
     say('');
     reset();
+    setTab('a');
     textA.focus();
+  }
+  $('clear').addEventListener('click', clearAll);
+
+  // New comparison: back to the empty start screen. Typed text (not from
+  // a file, or a file edited here) can't be opened again, so that asks
+  // first, in the page; opened files go without asking.
+  var confirmBox = $('new-confirm');
+  function hasTyped() {
+    return ['a', 'b'].some(function (side) {
+      return textOf(side) !== '' && (!files[side] || files[side].edited);
+    });
+  }
+  function closeConfirm() {
+    confirmBox.hidden = true;
+    var back = $('new-comparison');
+    (back.offsetParent ? back : moreButton).focus();
+  }
+  function newComparison() {
+    setMenu(false);
+    if (hasTyped()) {
+      confirmBox.hidden = false;
+      $('new-confirm-no').focus();
+      return;
+    }
+    confirmBox.hidden = true;
+    clearAll();
+  }
+  $('new-comparison').addEventListener('click', newComparison);
+  $('menu-new').addEventListener('click', newComparison);
+  $('new-confirm-yes').addEventListener('click', function () {
+    confirmBox.hidden = true;
+    clearAll();
+  });
+  $('new-confirm-no').addEventListener('click', closeConfirm);
+  confirmBox.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); }
+  });
+  // Alt+N on the results screen (by key position, so it works on a Mac).
+  doc.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyN') return;
+    if (app.getAttribute('data-screen') !== 'results' || !confirmBox.hidden) return;
+    e.preventDefault();
+    newComparison();
+  });
+
+  // The file names in the file bar: click or drop to replace one side,
+  // which compares again at once.
+  ['a', 'b'].forEach(function (side) {
+    var chipEl = $('chip-' + side);
+    chipEl.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('[data-replace]')) $('file-' + side).click();
+    });
+    chipEl.addEventListener('dragover', function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.add('drop-target');
+    });
+    chipEl.addEventListener('dragleave', function () {
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.remove('drop-target');
+    });
+    chipEl.addEventListener('drop', function (e) {
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.remove('drop-target');
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFile(side, e.dataTransfer.files[0]);
+    });
   });
   textA.addEventListener('input', onEdit);
   textB.addEventListener('input', onEdit);
@@ -603,7 +953,12 @@ var App = (function (win) {
     else if (phone.addListener) phone.addListener(onPhone);
   }
 
+  gutters = [win.Editor.attach(textA, $('gutter-a')), win.Editor.attach(textB, $('gutter-b'))];
+  results.hidden = true;
   syncControls();
+  updatePane('a');
+  updatePane('b');
+  setScreen('start');
   updateNav();
 
   return {
@@ -614,6 +969,7 @@ var App = (function (win) {
     // Puts a text on one side (large texts are kept out of the text box).
     setText: function (side, text) { setText(side, String(text)); onType(); },
     files: function () { return { a: files.a, b: files.b }; },
+    screen: function () { return app.getAttribute('data-screen'); },
     state: function () {
       return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
     }

@@ -13,11 +13,12 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="page">
+<div class="app" id="app" data-screen="start" data-tab="a">
   <header class="site-header">
-    <div>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 10h10M8 16h16M8 22h7M21 10h3M18 22h6" class="logo-lines"/></svg>
       <h1 class="site-title">Text Diff</h1>
-      <p class="tagline">Compare two texts. They never leave this device.</p>
+      <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
     </div>
     <div class="theme-switch" role="group" aria-label="Theme">
       <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
@@ -33,138 +34,189 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="inputs" aria-label="Texts to compare">
-      <div class="panel">
-        <div class="panel-head">
-          <label class="panel-title" for="text-a">Original text</label>
-          <button type="button" class="button" data-open-file="a" aria-label="Open file for the original text">Open file</button>
+    <div class="phone-tabs" role="tablist" aria-label="Show">
+      <button type="button" role="tab" id="tab-a" data-tab="a" aria-selected="true" aria-controls="pane-a">Original</button>
+      <button type="button" role="tab" id="tab-b" data-tab="b" aria-selected="false" aria-controls="pane-b">Changed</button>
+      <button type="button" role="tab" id="tab-result" data-tab="result" aria-selected="false" aria-controls="results">Result</button>
+    </div>
+
+    <div class="file-bar" id="file-bar" hidden>
+      <span class="file-chip" id="chip-a"></span>
+      <span class="file-arrow" aria-hidden="true">→</span>
+      <span class="file-chip" id="chip-b"></span>
+      <button type="button" id="edit-texts" class="button ghost">Edit texts</button>
+      <button type="button" id="new-comparison" class="button ghost" title="New comparison (Alt+N)" aria-keyshortcuts="Alt+N">New comparison</button>
+      <div id="new-confirm" class="confirm" role="alertdialog" aria-labelledby="new-confirm-text" hidden>
+        <p id="new-confirm-text">Start over? The typed text will be cleared and can't be brought back.</p>
+        <button type="button" id="new-confirm-yes" class="button">Discard</button>
+        <button type="button" id="new-confirm-no" class="button ghost">Keep</button>
+      </div>
+    </div>
+
+    <section class="editors" id="editors" aria-label="Texts to compare">
+      <div class="pane" id="pane-a" role="group" aria-labelledby="name-a">
+        <div class="pane-head">
+          <label class="pane-name" id="name-a" for="text-a">Original<span class="sr-only"> text</span></label>
+          <span class="pane-meta"><span class="pane-source" id="source-a">empty</span><span class="pane-count" id="count-a"></span></span>
+          <span class="file-info" id="file-info-a" hidden>
+            <span class="file-name"></span>
+            <label class="reopen"><span class="sr-only">Reopen as</span>
+              <select data-reopen="a" aria-label="Reopen the original file as">
+                <option>UTF-8</option>
+                <option>Windows-1252</option>
+                <option>UTF-16 LE</option>
+                <option>UTF-16 BE</option>
+              </select>
+            </label>
+          </span>
+          <button type="button" class="button small" data-open-file="a" aria-label="Open file for the original text">Open file</button>
           <input type="file" id="file-a" class="file-input" tabindex="-1" aria-hidden="true" hidden>
         </div>
-        <div class="file-info" id="file-info-a" hidden>
-          <p class="file-name"></p>
-          <p class="file-note note"></p>
-          <label class="reopen">Reopen as
-            <select data-reopen="a" aria-label="Reopen the original file as">
-              <option>UTF-8</option>
-              <option>Windows-1252</option>
-              <option>UTF-16 LE</option>
-              <option>UTF-16 BE</option>
-            </select>
-          </label>
-        </div>
-        <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the original text"></textarea>
-        <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
-          <p class="big-text-size"></p>
-          <p class="note">Kept out of the text box so the page stays fast.</p>
-          <div class="big-text-actions">
-            <button type="button" class="button" data-big-edit="a">Edit in the box (may be slow)</button>
-            <button type="button" class="button" data-big-remove="a">Remove</button>
+        <p class="file-note note" id="file-note-a" hidden></p>
+        <div class="pane-body">
+          <div class="gutter" id="gutter-a" aria-hidden="true"><div class="gutter-inner"></div></div>
+          <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <div class="drop-hint" id="drop-a">
+            <p class="drop-title">Paste text, or drop a file here</p>
+            <p class="note">Plain text files: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <button type="button" class="link" data-example>Try an example</button>
+          </div>
+          <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
+            <p class="big-text-size"></p>
+            <p class="note">Kept out of the text box so the page stays fast.</p>
+            <div class="big-text-actions">
+              <button type="button" class="button" data-big-edit="a">Edit in the box (may be slow)</button>
+              <button type="button" class="button" data-big-remove="a">Remove</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="panel">
-        <div class="panel-head">
-          <label class="panel-title" for="text-b">Changed text</label>
-          <button type="button" class="button" data-open-file="b" aria-label="Open file for the changed text">Open file</button>
+      <div class="middle" role="group" aria-label="Both texts">
+        <button type="button" id="swap" class="icon-button" aria-label="Swap sides" title="Swap sides"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></button>
+        <button type="button" id="clear" class="icon-button" aria-label="Clear both" title="Clear both"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      </div>
+      <div class="pane" id="pane-b" role="group" aria-labelledby="name-b">
+        <div class="pane-head">
+          <label class="pane-name" id="name-b" for="text-b">Changed<span class="sr-only"> text</span></label>
+          <span class="pane-meta"><span class="pane-source" id="source-b">empty</span><span class="pane-count" id="count-b"></span></span>
+          <span class="file-info" id="file-info-b" hidden>
+            <span class="file-name"></span>
+            <label class="reopen"><span class="sr-only">Reopen as</span>
+              <select data-reopen="b" aria-label="Reopen the changed file as">
+                <option>UTF-8</option>
+                <option>Windows-1252</option>
+                <option>UTF-16 LE</option>
+                <option>UTF-16 BE</option>
+              </select>
+            </label>
+          </span>
+          <button type="button" class="button small" data-open-file="b" aria-label="Open file for the changed text">Open file</button>
           <input type="file" id="file-b" class="file-input" tabindex="-1" aria-hidden="true" hidden>
         </div>
-        <div class="file-info" id="file-info-b" hidden>
-          <p class="file-name"></p>
-          <p class="file-note note"></p>
-          <label class="reopen">Reopen as
-            <select data-reopen="b" aria-label="Reopen the changed file as">
-              <option>UTF-8</option>
-              <option>Windows-1252</option>
-              <option>UTF-16 LE</option>
-              <option>UTF-16 BE</option>
-            </select>
-          </label>
-        </div>
-        <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the changed text"></textarea>
-        <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
-          <p class="big-text-size"></p>
-          <p class="note">Kept out of the text box so the page stays fast.</p>
-          <div class="big-text-actions">
-            <button type="button" class="button" data-big-edit="b">Edit in the box (may be slow)</button>
-            <button type="button" class="button" data-big-remove="b">Remove</button>
+        <p class="file-note note" id="file-note-b" hidden></p>
+        <div class="pane-body">
+          <div class="gutter" id="gutter-b" aria-hidden="true"><div class="gutter-inner"></div></div>
+          <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <div class="drop-hint" id="drop-b">
+            <p class="drop-title">Paste text, or drop a file here</p>
+            <p class="note">Plain text files: .txt, .md, .csv, .json, .xml, .html, code and logs</p>
+            <button type="button" class="link" data-example>Try an example</button>
+          </div>
+          <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
+            <p class="big-text-size"></p>
+            <p class="note">Kept out of the text box so the page stays fast.</p>
+            <div class="big-text-actions">
+              <button type="button" class="button" data-big-edit="b">Edit in the box (may be slow)</button>
+              <button type="button" class="button" data-big-remove="b">Remove</button>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <div class="actions">
-      <button type="button" id="compare" class="button button-primary">Compare</button>
-      <button type="button" id="swap" class="button">Swap sides</button>
-      <button type="button" id="clear" class="button">Clear both</button>
-      <p id="status" class="status" role="status"></p>
-      <div id="progress" class="progress" hidden>
-        <span id="progress-text" class="progress-text">Comparing…</span>
-        <progress id="progress-bar" max="1" aria-label="Comparison progress"></progress>
-        <button type="button" id="cancel" class="button">Cancel</button>
-      </div>
+    <div id="options" class="options" hidden>
+      <fieldset class="option-group">
+        <legend>Whitespace</legend>
+        <label class="check"><input type="radio" name="ignoreWhitespace" value="none"> Compare all whitespace</label>
+        <label class="check"><input type="radio" name="ignoreWhitespace" value="all"> Ignore all whitespace</label>
+        <label class="check"><input type="radio" name="ignoreWhitespace" value="trailing"> Ignore whitespace at line ends</label>
+        <label class="check"><input type="radio" name="ignoreWhitespace" value="amount"> Ignore changes in the amount of whitespace</label>
+      </fieldset>
+      <fieldset class="option-group">
+        <legend>Also ignore</legend>
+        <label class="check"><input type="checkbox" name="ignoreCase"> Upper and lower case</label>
+        <label class="check"><input type="checkbox" name="ignoreBlankLines"> Blank lines</label>
+      </fieldset>
+      <fieldset class="option-group">
+        <legend>Treat as the same</legend>
+        <label class="check"><input type="checkbox" name="normalizeLineEndings"> Windows (\r\n) and Unix (\n) line endings</label>
+        <label class="check"><input type="checkbox" name="normalizeUnicode"> Letters typed in different Unicode forms (NFC)</label>
+      </fieldset>
     </div>
 
-    <details id="options" class="options panel">
-      <summary>Options</summary>
-      <div class="options-body">
-        <fieldset class="option-group">
-          <legend>Whitespace</legend>
-          <label class="check"><input type="radio" name="ignoreWhitespace" value="none"> Compare all whitespace</label>
-          <label class="check"><input type="radio" name="ignoreWhitespace" value="all"> Ignore all whitespace</label>
-          <label class="check"><input type="radio" name="ignoreWhitespace" value="trailing"> Ignore whitespace at line ends</label>
-          <label class="check"><input type="radio" name="ignoreWhitespace" value="amount"> Ignore changes in the amount of whitespace</label>
-        </fieldset>
-        <fieldset class="option-group">
-          <legend>Also ignore</legend>
-          <label class="check"><input type="checkbox" name="ignoreCase"> Upper and lower case</label>
-          <label class="check"><input type="checkbox" name="ignoreBlankLines"> Blank lines</label>
-        </fieldset>
-        <fieldset class="option-group">
-          <legend>Treat as the same</legend>
-          <label class="check"><input type="checkbox" name="normalizeLineEndings"> Windows (\r\n) and Unix (\n) line endings</label>
-          <label class="check"><input type="checkbox" name="normalizeUnicode"> Letters typed in different Unicode forms (NFC)</label>
-        </fieldset>
-      </div>
-    </details>
+    <div class="compare-bar" id="compare-bar">
+      <p class="options-line"><span id="options-summary"></span> <button type="button" class="link" id="options-toggle" aria-expanded="false" aria-controls="options">Options</button></p>
+      <p class="kbd-hint" id="kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>
+      <button type="button" id="compare" class="button button-primary" aria-keyshortcuts="Control+Enter Meta+Enter">Compare</button>
+    </div>
 
-    <section id="results" class="results panel" aria-labelledby="results-title">
-      <div class="results-head">
-        <h2 id="results-title">Results</h2>
+    <p id="status" class="status" role="status"></p>
+
+    <section id="results" class="results" aria-labelledby="results-title">
+      <h2 id="results-title" class="sr-only">Results</h2>
+      <div class="results-toolbar" id="toolbar">
+        <div class="counters" id="counters"></div>
         <p id="summary" class="summary" role="status"></p>
-      </div>
-      <div class="patch-bar" id="patch-bar" hidden>
-        <button type="button" id="copy-patch" class="button">Copy patch</button>
-        <button type="button" id="download-patch" class="button">Download patch</button>
-        <p id="patch-note" class="note" hidden></p>
-      </div>
-      <div class="toolbar" id="toolbar">
         <fieldset class="segmented">
-          <legend>View</legend>
+          <legend class="sr-only">View</legend>
           <label><input type="radio" name="view" value="split"><span>Side by side</span></label>
           <label><input type="radio" name="view" value="inline"><span>Inline</span></label>
           <label><input type="radio" name="view" value="changes"><span>Changes only</span></label>
+          <label><input type="radio" name="view" value="redline"><span>Redline</span></label>
         </fieldset>
         <fieldset class="segmented">
-          <legend>Detail</legend>
+          <legend class="sr-only">Detail</legend>
           <label><input type="radio" name="detail" value="lines"><span>Lines</span></label>
           <label><input type="radio" name="detail" value="words"><span>Words</span></label>
-          <label><input type="radio" name="detail" value="chars"><span>Characters</span></label>
+          <label><input type="radio" name="detail" value="chars"><span>Chars</span></label>
         </fieldset>
-        <label class="check show-ws-field"><input type="checkbox" name="showWhitespace"> Show whitespace</label>
-        <label class="context" id="context-field">Context lines
-          <select name="contextLines" id="context">
-            <option value="0">0</option>
-            <option value="3">3</option>
-            <option value="5">5</option>
-            <option value="10">10</option>
-          </select>
-        </label>
+        <div id="progress" class="progress" hidden>
+          <span id="progress-text" class="progress-text">Comparing…</span>
+          <progress id="progress-bar" max="1" aria-label="Comparison progress"></progress>
+          <button type="button" id="cancel" class="button small">Cancel</button>
+        </div>
+        <span class="toolbar-gap"></span>
+        <button type="button" id="invisible-chip" class="chip" aria-expanded="false" aria-controls="invisible" hidden></button>
         <div class="nav" role="group" aria-label="Changes">
-          <button type="button" id="prev" class="button" aria-keyshortcuts="Alt+ArrowUp">Previous change</button>
+          <button type="button" id="prev" class="icon-button" aria-label="Previous change" title="Previous change (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp">‹</button>
           <span id="position" class="position"></span>
-          <button type="button" id="next" class="button" aria-keyshortcuts="Alt+ArrowDown">Next change</button>
+          <button type="button" id="next" class="icon-button" aria-label="Next change" title="Next change (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown">›</button>
+        </div>
+        <div class="more">
+          <button type="button" id="more" class="icon-button" aria-label="More actions" title="More actions" aria-expanded="false" aria-controls="more-menu">⋯</button>
+          <div id="more-menu" class="menu" hidden>
+            <label class="menu-item check"><input type="checkbox" name="showWhitespace"> Show whitespace</label>
+            <button type="button" id="copy-patch" class="menu-item">Copy patch</button>
+            <button type="button" id="download-patch" class="menu-item">Download patch</button>
+            <label class="menu-item" id="context-field">Context lines
+              <select name="contextLines" id="context">
+                <option value="0">0</option>
+                <option value="3">3</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+            <fieldset class="menu-item menu-font">
+              <legend>Text font</legend>
+              <label class="check"><input type="radio" name="textFont" value="mono"> Monospace</label>
+              <label class="check"><input type="radio" name="textFont" value="proportional"> Proportional</label>
+            </fieldset>
+            <button type="button" id="menu-options" class="menu-item">Comparison options</button>
+            <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
+          </div>
         </div>
       </div>
+      <p id="patch-note" class="note" hidden></p>
       <section id="invisible" class="invisible" aria-labelledby="invisible-title" hidden>
         <h3 id="invisible-title">Invisible differences</h3>
         <ul></ul>
@@ -172,8 +224,12 @@
       <p id="view-note" class="note" hidden></p>
       <p id="approx-note" class="note" hidden>This comparison is approximate because the texts are very different.</p>
       <p id="empty" class="empty">Results will appear here.</p>
-      <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
+      <div class="diff-wrap" id="diff-wrap">
+        <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
+        <div class="change-map" id="change-map" aria-hidden="true" hidden><canvas></canvas><div class="map-frame"></div></div>
+      </div>
       <p id="announce" class="sr-only" aria-live="polite"></p>
+      <p class="status-bar" id="status-bar" hidden></p>
     </section>
   </main>
 
@@ -194,6 +250,7 @@
 <script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/view.js"></script>
+<script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>
 <script src="assets/js/app.js"></script>
 </body>

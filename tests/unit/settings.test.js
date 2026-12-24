@@ -26,7 +26,7 @@ test('defaults are valid and returned fresh each time', () => {
 
 test('the schema has exactly the engine options and the view settings', () => {
   assert.deepEqual(Object.keys(Settings.defaults()).sort(), ['contextLines', 'detail', 'ignoreBlankLines', 'ignoreCase',
-    'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode', 'showWhitespace', 'view']);
+    'ignoreWhitespace', 'normalizeLineEndings', 'normalizeUnicode', 'showWhitespace', 'textFont', 'view']);
   // The engine's defaults agree with the stored defaults.
   const engine = require('../../assets/js/diff-text.js').DEFAULTS;
   const d = Settings.diffOptions(Settings.defaults());
@@ -45,7 +45,7 @@ test('settings round trip through storage', () => {
   const storage = memoryStorage();
   const wanted = {
     ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: true, normalizeLineEndings: false,
-    normalizeUnicode: false, view: 'changes', detail: 'chars', contextLines: 10, showWhitespace: true,
+    normalizeUnicode: false, view: 'redline', detail: 'chars', contextLines: 10, showWhitespace: true, textFont: 'mono',
   };
   assert.deepEqual(Settings.save(storage, wanted), wanted);
   assert.deepEqual(JSON.parse(storage.map.get('text-diff.settings')), wanted);
@@ -94,4 +94,24 @@ test('damaged, oversized or unreadable storage gives the defaults', () => {
 
 test('quick fuzz sample (the full run is in test:slow)', () => {
   fuzz.run(300, 12345);
+});
+
+test('text font: monospace by default, proportional in Redline, until chosen', () => {
+  const d = Settings.defaults();
+  assert.equal(d.textFont, 'auto');
+  for (const view of ['split', 'inline', 'changes']) assert.equal(Settings.fontFor(d, view), 'mono', view);
+  assert.equal(Settings.fontFor(d, 'redline'), 'proportional');
+  assert.equal(Settings.fontFor({ ...d, textFont: 'mono' }, 'redline'), 'mono');
+  assert.equal(Settings.fontFor({ ...d, textFont: 'proportional' }, 'split'), 'proportional');
+  assert.equal(Settings.fontFor({ ...d, textFont: 'serif' }, 'redline'), 'proportional', 'a bad value is the default');
+});
+
+test('the active options in words', () => {
+  assert.equal(Settings.describe(Settings.defaults()).text, 'Comparing exactly \u00b7 line endings and Unicode forms treated the same');
+  const s = { ...Settings.defaults(), ignoreWhitespace: 'trailing', ignoreCase: true, normalizeUnicode: false };
+  assert.deepEqual(Settings.describe(s), {
+    ignored: ['trailing spaces', 'case'], same: ['line endings'],
+    text: 'Ignoring trailing spaces, case \u00b7 line endings treated the same',
+  });
+  assert.equal(Settings.describe({ ...Settings.defaults(), normalizeLineEndings: false, normalizeUnicode: false }).text, 'Comparing exactly');
 });
