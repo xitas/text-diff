@@ -24,10 +24,12 @@
     normalizeLineEndings: { type: 'boolean', default: true },
     normalizeUnicode: { type: 'boolean', default: true },
     // How the result is shown.
-    view: { type: 'choice', values: ['split', 'inline', 'changes'], default: 'split' },
+    view: { type: 'choice', values: ['split', 'inline', 'changes', 'redline'], default: 'split' },
     detail: { type: 'choice', values: ['lines', 'words', 'chars'], default: 'words' },
     contextLines: { type: 'choice', values: [0, 3, 5, 10], default: 3 },
-    showWhitespace: { type: 'boolean', default: false }
+    showWhitespace: { type: 'boolean', default: false },
+    // 'auto' until chosen: monospace, except proportional in Redline.
+    textFont: { type: 'choice', values: ['auto', 'mono', 'proportional'], default: 'auto' }
   };
   var DIFF_OPTIONS = ['ignoreWhitespace', 'ignoreCase', 'ignoreBlankLines', 'normalizeLineEndings', 'normalizeUnicode'];
   var NAMES = Object.keys(SCHEMA);
@@ -95,8 +97,16 @@
     return out;
   }
 
+  // The font the results use in a view: 'mono' or 'proportional'.
+  function fontFor(settings, view) {
+    var f = clean(settings).textFont;
+    if (f !== 'auto') return f;
+    return view === 'redline' ? 'proportional' : 'mono';
+  }
+
   return {
     KEY: KEY,
+    fontFor: fontFor,
     diffOptions: diffOptions,
     SCHEMA: SCHEMA,
     defaults: defaults,
