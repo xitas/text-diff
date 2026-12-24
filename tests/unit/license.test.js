@@ -43,6 +43,18 @@ test('README explains the license and contributing in plain words', () => {
   assert.ok(readme.includes("Bug reports and ideas are welcome as issues. Pull requests aren't accepted at the moment."));
 });
 
+test('README images exist, have alt text and stay small', () => {
+  const readme = read('README.md');
+  const images = [...readme.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)];
+  assert.ok(images.length > 0);
+  for (const [, alt, src] of images) {
+    assert.ok(alt.trim().length > 10, `alt text for ${src}`);
+    assert.match(src, /^docs\/images\/[a-z0-9-]+\.png$/);
+    const size = fs.statSync(path.join(ROOT, src)).size;
+    assert.ok(size < 300 * 1024, `${src} is ${Math.round(size / 1024)} KB`);
+  }
+});
+
 // The banned phrase is open + source; this file spells it only as a regex.
 // Text files the project ships or keeps in git (ignored paths skipped).
 function projectFiles() {
