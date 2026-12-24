@@ -105,3 +105,13 @@ test('text font: monospace by default, proportional in Redline, until chosen', (
   assert.equal(Settings.fontFor({ ...d, textFont: 'proportional' }, 'split'), 'proportional');
   assert.equal(Settings.fontFor({ ...d, textFont: 'serif' }, 'redline'), 'proportional', 'a bad value is the default');
 });
+
+test('the active options in words', () => {
+  assert.equal(Settings.describe(Settings.defaults()).text, 'Comparing exactly \u00b7 line endings and Unicode forms treated the same');
+  const s = { ...Settings.defaults(), ignoreWhitespace: 'trailing', ignoreCase: true, normalizeUnicode: false };
+  assert.deepEqual(Settings.describe(s), {
+    ignored: ['trailing spaces', 'case'], same: ['line endings'],
+    text: 'Ignoring trailing spaces, case \u00b7 line endings treated the same',
+  });
+  assert.equal(Settings.describe({ ...Settings.defaults(), normalizeLineEndings: false, normalizeUnicode: false }).text, 'Comparing exactly');
+});

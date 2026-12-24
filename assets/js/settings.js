@@ -104,8 +104,26 @@
     return view === 'redline' ? 'proportional' : 'mono';
   }
 
+  // The active comparison options in words: { ignored: [...], same:
+  // [...], text } for the Compare bar and the status bar.
+  function describe(settings) {
+    var s = clean(settings);
+    var ignored = [];
+    var ws = { all: 'all whitespace', trailing: 'trailing spaces', amount: 'amount of whitespace' }[s.ignoreWhitespace];
+    if (ws) ignored.push(ws);
+    if (s.ignoreCase) ignored.push('case');
+    if (s.ignoreBlankLines) ignored.push('blank lines');
+    var same = [];
+    if (s.normalizeLineEndings) same.push('line endings');
+    if (s.normalizeUnicode) same.push('Unicode forms');
+    var parts = [ignored.length ? 'Ignoring ' + ignored.join(', ') : 'Comparing exactly'];
+    if (same.length) parts.push(same.join(' and ') + ' treated the same');
+    return { ignored: ignored, same: same, text: parts.join(' \u00b7 ') };
+  }
+
   return {
     KEY: KEY,
+    describe: describe,
     fontFor: fontFor,
     diffOptions: diffOptions,
     SCHEMA: SCHEMA,
