@@ -30,6 +30,12 @@
   --added-text: #a6dcb0;
   --removed-bg: #3b2323;
   --removed-text: #f0b3b3;
+  --added-word-bg: #2c5636;
+  --removed-word-bg: #6a3131;
+  --gutter-text: #a6a6a6;
+  --filler-bg: #222222;
+  --fold-bg: #333333;
+  --move-border: #9a9a9a;
 }
 
 /* ===== Colors: light ===== */
@@ -56,6 +62,12 @@
   --added-text: #1d5a2a;
   --removed-bg: #f7e1e1;
   --removed-text: #8f2323;
+  --added-word-bg: #b5dcbc;
+  --removed-word-bg: #ecbaba;
+  --gutter-text: #5a5a5a;
+  --filler-bg: #ececec;
+  --fold-bg: #ebebeb;
+  --move-border: #6e6e6e;
 }
 
 /* ===== End of colors ===== */
