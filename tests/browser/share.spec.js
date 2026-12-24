@@ -2,7 +2,7 @@
 // Share links: the note first, then a link that holds both texts; opening
 // it in a new page gives the same comparison; damaged links open nothing.
 const { test, expect } = require('@playwright/test');
-const { openMenu } = require('./helpers.js');
+const { openMenu, FILE_URL } = require('./helpers.js');
 
 const clipboard = () => {
   window.__copied = null;
@@ -73,4 +73,23 @@ test('damaged links open nothing; too-long comparisons get no link', async ({ pa
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.locator('#status')).toHaveText('Too long to share as a link \u2014 use Download patch or Export report instead.');
   expect(await page.evaluate(() => window.__copied)).toBeNull();
+});
+
+test('a link copied from a file on disk points at the public site, never the local path', async ({ page }) => {
+  await page.addInitScript(clipboard);
+  await page.goto(FILE_URL);
+  await page.locator('#text-a').fill('one\n');
+  await page.locator('#text-b').fill('two\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Copy share link' }).click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('#status')).toHaveText('Share link copied. Anyone with it can read both texts.');
+  const url = await page.evaluate(() => window.__copied);
+  expect(url.startsWith('https://xitas.github.io/text-diff/#s1=')).toBe(true);
+  expect(url).not.toContain('file:');
+  const local = decodeURIComponent(FILE_URL.replace(/^file:\/+/, '').replace(/index\.html$/, ''));
+  expect(url.toLowerCase()).not.toContain(local.toLowerCase());
+  // Nothing but the public address and the data.
+  expect(url).toMatch(/^https:\/\/xitas\.github\.io\/text-diff\/#s1=[A-Za-z0-9_-]+$/);
 });

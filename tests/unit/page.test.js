@@ -79,8 +79,11 @@ test('no outside URLs in the page, styles or scripts', () => {
     // XML namespace names in the document reader are identifiers, never
     // fetched (and the policy would block it).
     const NAMESPACES = /^http:\/\/(schemas\.openxmlformats\.org|purl\.oclc\.org)$/;
+    // Share links made from a file on disk point at the project's own
+    // public address (written into links, never fetched).
     const urls = (src.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || [])
-      .filter((u) => !(f === 'assets/js/xml.js' && NAMESPACES.test(u)));
+      .filter((u) => !(f === 'assets/js/xml.js' && NAMESPACES.test(u)))
+      .filter((u) => !(f === 'assets/js/share.js' && u === 'https://xitas.github.io'));
     assert.deepEqual(urls, [], f);
   }
 });

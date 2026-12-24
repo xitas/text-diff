@@ -10,6 +10,8 @@
  * then the JSON, compressed.
  *
  * encode({ a, b, nameA, nameB, options }) -> Promise of the fragment's data
+ * link(pageHref, data) -> the link: on the page's address over http(s)
+ *   (without query or fragment), on PUBLIC_URL from a file on disk.
  * decode(data) -> Promise of { a, b, nameA, nameB, options }, or rejects
  *   with an Error whose reason is 'format' | 'size' | 'checksum' | 'content'.
  * Reading is strict: only the base64url alphabet, sizes checked before
@@ -30,6 +32,9 @@
   'use strict';
 
   var VERSION = 1;
+  // Where links point when the page isn't served over http(s), so a link
+  // made from a file on disk never holds its local path.
+  var PUBLIC_URL = 'https://xitas.github.io/text-diff/';
   var PREFIX = 's1=';
   var MAX_LINK = 32000; // characters in a whole link
   var MAX_JSON = 2 * 1024 * 1024; // bytes after inflating
@@ -142,9 +147,17 @@
     return hash.slice(1 + PREFIX.length);
   }
 
-  function link(base, data) {
-    return base.replace(/#.*$/, '') + '#' + PREFIX + data;
+  // The address a link is built on: the page's own over http(s), without
+  // query or fragment; the public site otherwise (file://).
+  function base(href) {
+    var h = String(href || '');
+    if (!/^https?:\/\//i.test(h)) return PUBLIC_URL;
+    return h.replace(/[?#].*$/, '');
   }
 
-  return { encode: encode, decode: decode, fromHash: fromHash, link: link, MAX_LINK: MAX_LINK, MAX_JSON: MAX_JSON, OPTION_KEYS: OPTION_KEYS };
+  function link(href, data) {
+    return base(href) + '#' + PREFIX + data;
+  }
+
+  return { encode: encode, decode: decode, fromHash: fromHash, link: link, base: base, PUBLIC_URL: PUBLIC_URL, MAX_LINK: MAX_LINK, MAX_JSON: MAX_JSON, OPTION_KEYS: OPTION_KEYS };
 }));

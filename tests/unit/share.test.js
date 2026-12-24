@@ -28,8 +28,16 @@ test('the data is base64url, sits in the fragment, and compresses text', async (
   const data = await Share.encode({ a: text, b: text + 'more', options: {} });
   assert.match(data, /^[A-Za-z0-9_-]+$/);
   assert.ok(data.length < text.length / 10);
-  const url = Share.link('https://xitas.github.io/text-diff/?x=1#old', data);
-  assert.equal(url, `https://xitas.github.io/text-diff/?x=1#s1=${data}`);
+  // Over http(s): the page's own address, without query or fragment.
+  assert.equal(Share.link('https://xitas.github.io/text-diff/?x=1#old', data), `https://xitas.github.io/text-diff/#s1=${data}`);
+  assert.equal(Share.link('http://127.0.0.1:8173/text-diff/index.html#s1=old', data), `http://127.0.0.1:8173/text-diff/index.html#s1=${data}`);
+  // From a file on disk: the public site, never the local path.
+  assert.equal(Share.PUBLIC_URL, 'https://xitas.github.io/text-diff/');
+  for (const href of ['file:///C:/Users/someone/text-diff/index.html', 'file:///home/someone/text-diff/index.html?x#y', '', 'about:blank']) {
+    const url = Share.link(href, data);
+    assert.equal(url, `https://xitas.github.io/text-diff/#s1=${data}`, href);
+    assert.ok(!/file:|someone/.test(url));
+  }
   assert.equal(Share.fromHash(`#s1=${data}`), data);
   assert.equal(Share.fromHash('#other'), null);
   assert.equal(Share.fromHash(''), null);
