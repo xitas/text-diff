@@ -9,7 +9,8 @@
     "test:slow": "node --test --test-timeout=120000 \"tests/slow/**/*.test.js\"",
     "test:browser": "playwright test",
     "serve": "node tools/serve.js",
-    "screenshots": "node tools/screenshots.js"
+    "screenshots": "node tools/screenshots.js",
+    "perf": "node tools/perf.js"
   },
   "engines": {
     "node": ">=22"
