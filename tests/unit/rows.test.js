@@ -168,3 +168,75 @@ test('each line keeps its line ending for Show whitespace', () => {
   const { rows } = Rows.layout(res, 'split');
   assert.deepEqual(rows.map((r) => [r.left.eol, r.right.eol]), [['\r\n', '\n'], ['\r', '\n'], ['', '\n']]);
 });
+
+test('redline: paragraphs grouped into pairs, blocks, moves and folds', () => {
+  const FN = ['The first moved paragraph has enough words to count as a move.', 'And a second line goes with it.'];
+  const keep = Array.from({ length: 8 }, (_, i) => `Unchanged paragraph number ${i + 1}.`);
+  const a = lines(...FN, '', ...keep.slice(0, 4), 'The client shall pay within thirty days.', 'Old clause one.', 'Old clause two.', ...keep.slice(4));
+  const b = lines(...keep.slice(0, 4), 'The client shall pay within forty-five days.', 'New clause added.', '', ...keep.slice(4), ...FN);
+  const res = Diff.compare(a, b);
+  const { rows, changes, moves } = Rows.layout(res, 'redline', { context: 1 });
+  const shape = rows.map((r) => (r.fold ? `fold ${r.count} ${r.unit}` : r.redline === 'block' ? `${r.kind} ${r.entries.length}`
+    : r.redline === 'move' ? `move-${r.role} ${r.entries.length}` : r.redline));
+  // One paragraph of context each side of a change; "Old clause one" and
+  // "New clause added" are similar enough to pair.
+  assert.deepEqual(shape, [
+    'move-from 2', 'para', 'fold 2 paragraph', 'para', 'pair', 'pair', 'removed 1', 'para', 'fold 2 paragraph', 'para', 'move-to 2',
+  ]);
+  assert.equal(changes.length, 3);
+  assert.ok(moves[1].from === 0 && moves[1].to === rows.length - 1);
+  // Blank lines are never paragraphs.
+  assert.ok(rows.every((r) => r.fold || r.entries.every((e) => e.text.trim() !== '')));
+  // With the fold opened, every unchanged paragraph shows.
+  const open = Rows.layout(res, 'redline', { context: 1, expanded: new Set(rows.filter((r) => r.fold).map((r) => r.key)) });
+  assert.equal(open.rows.filter((r) => r.redline === 'para').length, 8);
+});
+
+test('toolbar counters and their labels', () => {
+  assert.deepEqual(Rows.counters({ added: 12, removed: 5, changed: 3, moves: 1 }), [
+    { kind: 'added', text: '+12', label: '12 added lines' },
+    { kind: 'removed', text: '\u22125', label: '5 removed lines' },
+    { kind: 'changed', text: '~3', label: '3 changed lines' },
+    { kind: 'moved', text: '\u21951', label: '1 moved block' },
+  ]);
+  assert.deepEqual(Rows.counters({ added: 1, removed: 0, changed: 0, moves: 0 }), [{ kind: 'added', text: '+1', label: '1 added line' }]);
+  assert.deepEqual(Rows.counters({ added: 0, removed: 0, changed: 0, moves: 0 }), []);
+});
+
+test('change kinds and change map marks', () => {
+  const body = Array.from({ length: 40 }, (_, i) => `steady line ${i}`);
+  const a = lines(...body.slice(0, 10), 'gone for good', ...body.slice(10, 20), 'the quick brown fox', ...body.slice(20));
+  const b = lines('brand new top line', ...body.slice(0, 10), ...body.slice(10, 20), 'the quick red fox', ...body.slice(20));
+  const lay = Rows.layout(Diff.compare(a, b), 'split');
+  const kinds = Rows.changeKinds(lay);
+  assert.deepEqual(kinds, ['added', 'removed', 'changed']);
+  // Every row 10 px tall: marks sit at their share of a 200 px strip.
+  const offsets = Float64Array.from({ length: lay.rows.length + 1 }, (_, i) => i * 10);
+  const marks = Rows.mapMarks(lay.changes, kinds, offsets, 200, 3);
+  const total = lay.rows.length * 10;
+  assert.equal(marks.length, 3);
+  assert.equal(marks[0].y, 0);
+  assert.ok(Math.abs(marks[1].y - (lay.changes[1].first * 10 / total) * 200) < 1e-9);
+  assert.ok(marks.every((m) => m.h >= 3));
+  // Close marks of one kind merge, so a huge list stays short.
+  const many = Array.from({ length: 1000 }, (_, i) => ({ first: i * 2, last: i * 2 }));
+  const huge = Float64Array.from({ length: 2001 }, (_, i) => i * 20);
+  const merged = Rows.mapMarks(many, many.map(() => 'added'), huge, 300, 3);
+  assert.ok(merged.length < 120, `${merged.length} marks`);
+  assert.equal(merged[0].change, 0);
+});
+
+test('100,000 lines: layout, kinds and marks stay fast', () => {
+  const big = Array.from({ length: 100000 }, (_, i) => `row ${i}`);
+  const b2 = big.slice();
+  for (let i = 0; i < 500; i++) b2[i * 200] = `changed ${i}`;
+  const res = Diff.compare(big.join('\n') + '\n', b2.join('\n') + '\n');
+  const t0 = performance.now();
+  const lay = Rows.layout(res, 'split');
+  const kinds = Rows.changeKinds(lay);
+  const offsets = Float64Array.from({ length: lay.rows.length + 1 }, (_, i) => i * 22);
+  const marks = Rows.mapMarks(lay.changes, kinds, offsets, 800, 3);
+  const ms = performance.now() - t0;
+  assert.ok(marks.length > 0 && marks.length <= 500);
+  assert.ok(ms < 1500, `${ms.toFixed(0)} ms`);
+});

@@ -10,6 +10,13 @@
  * - 'changes' like inline, but unchanged runs fold down to `context` lines
  *             next to each change; the rest becomes one fold row, unless its
  *             key is in `expanded`.
+ * - 'redline' one column of paragraphs (a paragraph is a non-blank line):
+ *             a changed pair is one paragraph with its word changes inline,
+ *             runs of added or of removed paragraphs are one block, a moved
+ *             block is one bar, and unchanged paragraphs fold like 'changes'
+ *             (blank lines are not shown). Rows: { redline: 'para' | 'pair'
+ *             | 'block' | 'move', entries, kind ('added' | 'removed' for a
+ *             block), role ('from' | 'to' for a move), moveId, change }.
  *
  * A line entry: { kind: 'same' | 'removed' | 'added' | 'ignored',
  *   a, b (1-based line numbers, 0 when the line isn't on that side),
@@ -135,6 +142,7 @@
   // Returns { rows, changes: [{ first, last }], moves: { id: { from, to } } }.
   function layout(result, view, options) {
     options = options || {};
+    if (view === 'redline') return redlineLayout(result, options);
     var context = typeof options.context === 'number' && options.context >= 0 ? options.context : 3;
     var expanded = options.expanded || new Set();
     var ops = result.ops;
@@ -172,7 +180,8 @@
 
   // Adds an unchanged run to the changes-only view: context lines next to
   // the changes around it, and a fold for the rest.
-  function foldInto(rows, lines, changeBefore, changeAfter, context, expanded) {
+  function foldInto(rows, lines, changeBefore, changeAfter, context, expanded, wrap, unit) {
+    wrap = wrap || function (x) { return x; };
     var n = lines.length;
     var head = changeBefore ? Math.min(context, n) : 0;
     var tail = changeAfter ? Math.min(context, n - head) : 0;
@@ -181,12 +190,130 @@
     // A fold must hide at least 2 lines, or 1 when no context is wanted.
     var fold = hidden >= 2 || (hidden === 1 && context === 0);
     if (!fold || expanded.has(key)) {
-      for (var i = 0; i < n; i++) rows.push(lines[i]);
+      for (var i = 0; i < n; i++) rows.push(wrap(lines[i]));
       return;
     }
-    for (var h = 0; h < head; h++) rows.push(lines[h]);
-    rows.push({ fold: true, key: key, count: hidden, change: -1, a: lines[head].a, b: lines[head].b });
-    for (var t = n - tail; t < n; t++) rows.push(lines[t]);
+    for (var h = 0; h < head; h++) rows.push(wrap(lines[h]));
+    rows.push({ fold: true, key: key, count: hidden, change: -1, a: lines[head].a, b: lines[head].b, unit: unit || 'line' });
+    for (var t = n - tail; t < n; t++) rows.push(wrap(lines[t]));
+  }
+
+  // ---------- Redline ----------
+
+  function lineEntries(op, k, change) {
+    var out = [];
+    var side = op.a.length ? 'a' : 'b';
+    var kind = op.type === 'equal' ? 'same' : side === 'a' ? 'removed' : 'added';
+    var n = side === 'a' ? op.a.length : op.b.length;
+    for (var i = 0; i < n; i++) out.push(entry(kind, op, k, side, i, change));
+    return out;
+  }
+
+  function redlineLayout(result, options) {
+    var context = typeof options.context === 'number' && options.context >= 0 ? options.context : 3;
+    var expanded = options.expanded || new Set();
+    var ops = result.ops;
+    var blocks = blocksOf(ops);
+    var rows = [];
+    var changes = [];
+    var change = 0;
+    var para = function (e) { return { redline: 'para', entries: [e], change: -1 }; };
+    for (var b = 0; b < blocks.length; b++) {
+      var block = blocks[b];
+      var first = rows.length;
+      if (block.change) {
+        var group = null;
+        var flush = function () { if (group) rows.push(group); group = null; };
+        for (var n = 0; n < block.ops.length; n++) {
+          var k = block.ops[n];
+          var op = ops[k];
+          if (op.type === 'changed') {
+            flush();
+            rows.push({ redline: 'pair', change: change, entries: [entry('removed', op, k, 'a', 0, change), entry('added', op, k, 'b', 0, change)] });
+          } else if (op.moveId) {
+            flush();
+            rows.push({ redline: 'move', role: op.type === 'move-from' ? 'from' : 'to', moveId: op.moveId, change: change, entries: lineEntries(op, k, change) });
+          } else {
+            var kind = op.a.length ? 'removed' : 'added';
+            var es = lineEntries(op, k, change).filter(function (e) { return e.text.trim() !== ''; });
+            if (!es.length) continue;
+            if (!group || group.kind !== kind) { flush(); group = { redline: 'block', kind: kind, change: change, entries: [] }; }
+            for (var x = 0; x < es.length; x++) group.entries.push(es[x]);
+          }
+        }
+        flush();
+        // A block where only blank lines changed shows no paragraph.
+        if (rows.length > first) {
+          changes.push({ first: first, last: rows.length - 1 });
+          change++;
+        }
+        continue;
+      }
+      var lines = sameBlock(ops, block.ops).lines.filter(function (e) { return e.kind === 'same' && e.text.trim() !== ''; });
+      if (lines.length) foldInto(rows, lines, b > 0, b < blocks.length - 1, context, expanded, para, 'paragraph');
+    }
+    return { rows: rows, changes: changes, moves: moveTargets(rows) };
+  }
+
+  // ---------- Toolbar counters and change map ----------
+
+  // The counters "+12 −5 ~3 ↕1", each with a label to read out.
+  function counters(stats) {
+    var out = [];
+    var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+    if (stats.added) out.push({ kind: 'added', text: '+' + stats.added, label: plural(stats.added, 'added line', 'added lines') });
+    if (stats.removed) out.push({ kind: 'removed', text: '\u2212' + stats.removed, label: plural(stats.removed, 'removed line', 'removed lines') });
+    if (stats.changed) out.push({ kind: 'changed', text: '~' + stats.changed, label: plural(stats.changed, 'changed line', 'changed lines') });
+    if (stats.moves) out.push({ kind: 'moved', text: '\u2195' + stats.moves, label: plural(stats.moves, 'moved block', 'moved blocks') });
+    return out;
+  }
+
+  // What each change is, for the change map: 'added', 'removed',
+  // 'changed' (both, or a changed pair) or 'moved' (only moved lines).
+  function changeKinds(lay) {
+    var flags = new Uint8Array(lay.changes.length);
+    var mark = function (c, e) {
+      if (!e) return;
+      if (e.moveId) flags[c] |= 8;
+      else if (e.pair) flags[c] |= 4;
+      else if (e.kind === 'added') flags[c] |= 1;
+      else if (e.kind === 'removed') flags[c] |= 2;
+    };
+    for (var i = 0; i < lay.rows.length; i++) {
+      var row = lay.rows[i];
+      if (!(row.change >= 0)) continue;
+      var es = row.redline ? row.entries : 'left' in row ? [row.left, row.right] : [row];
+      for (var j = 0; j < es.length; j++) mark(row.change, es[j]);
+    }
+    var kinds = [];
+    for (var c = 0; c < flags.length; c++) {
+      var f = flags[c];
+      kinds.push((f & 4) || (f & 3) === 3 ? 'changed' : f & 1 ? 'added' : f & 2 ? 'removed' : 'moved');
+    }
+    return kinds;
+  }
+
+  // Marks for the change map: where each change sits in the whole list,
+  // scaled to a strip `height` pixels tall. offsets[i] is the top of row i
+  // (offsets[rows] the total height). Marks are at least minHeight tall;
+  // overlapping marks of one kind are merged, so even 100,000 lines give a
+  // short list. Returns [{ y, h, kind, change }].
+  function mapMarks(changes, kinds, offsets, height, minHeight) {
+    var min = minHeight || 3;
+    var total = offsets[offsets.length - 1] || 1;
+    var out = [];
+    for (var i = 0; i < changes.length; i++) {
+      var c = changes[i];
+      var y = (offsets[c.first] / total) * height;
+      var h = Math.max(min, ((offsets[c.last + 1] - offsets[c.first]) / total) * height);
+      var prev = out[out.length - 1];
+      if (prev && prev.kind === kinds[i] && y <= prev.y + prev.h) {
+        prev.h = Math.max(prev.h, y + h - prev.y);
+        continue;
+      }
+      out.push({ y: y, h: h, kind: kinds[i], change: i });
+    }
+    return out;
   }
 
   // Row index of the first line of each end of every move.
@@ -194,6 +321,12 @@
     var moves = {};
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
+      if (row.redline === 'move') {
+        var rm = moves[row.moveId] || (moves[row.moveId] = { from: -1, to: -1 });
+        rm[row.role] = i;
+        continue;
+      }
+      if (row.redline) continue;
       var cells = row.fold ? [] : 'left' in row ? [row.left, row.right] : [row];
       for (var c = 0; c < cells.length; c++) {
         var e = cells[c];
@@ -271,6 +404,9 @@
 
   return {
     layout: layout,
+    counters: counters,
+    changeKinds: changeKinds,
+    mapMarks: mapMarks,
     segments: segments,
     label: label,
     summary: summary,
