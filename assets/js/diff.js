@@ -440,6 +440,21 @@
     return s;
   }
 
+  // Lines the options hid: shown as unchanged though their text differs
+  // (case, whitespace, line endings, Unicode form), plus ignored blank
+  // lines. A patch, which describes the exact texts, includes them.
+  function hiddenDifferences(result) {
+    var n = 0;
+    var ops = result && result.ops ? result.ops : [];
+    for (var k = 0; k < ops.length; k++) {
+      var op = ops[k];
+      if (op.ignored) { n += op.a.length + op.b.length; continue; }
+      if (op.type !== 'equal') continue;
+      for (var i = 0; i < op.a.length; i++) if (op.a[i] !== op.b[i]) n++;
+    }
+    return n;
+  }
+
   // ---------- Applying ----------
 
   // Turns textA into textB with the result's ops. Throws if the ops don't
@@ -477,6 +492,7 @@
     SIMILARITY: SIMILARITY,
     compare: compare,
     start: start,
+    hiddenDifferences: hiddenDifferences,
     apply: apply,
     rebuild: rebuild,
     similarity: function (x, y, options) {

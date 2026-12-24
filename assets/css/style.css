@@ -421,6 +421,20 @@ textarea::placeholder {
   color: var(--text-muted);
 }
 
+/* Copy and Download patch. */
+.patch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.patch-bar .note {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
 /* Toolbar: view, detail, context and navigation. */
 .toolbar {
   display: flex;

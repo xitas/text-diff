@@ -157,7 +157,84 @@ var App = (function (win) {
     current = -1;
     redraw();
     summary.textContent = win.Rows.summary(result, a, b).text;
-    status.textContent = '';
+    clearComparing();
+    updatePatchBar();
+  }
+
+  // ---------- Status line ----------
+
+  // Messages about comparing (large texts, cancelled, failed) are cleared
+  // by the next result; others (files, patches) stay until replaced.
+  var statusFromComparing = false;
+
+  function say(text, fromComparing) {
+    status.textContent = text;
+    statusFromComparing = !!fromComparing;
+  }
+
+  function clearComparing() {
+    if (statusFromComparing) say('');
+  }
+
+  // ---------- Patches ----------
+
+  // The exact text of one side as compared, with its byte order mark.
+  function exactText(side) {
+    var f = files[side];
+    return (f && f.bom ? '\ufeff' : '') + compared[side];
+  }
+
+  function makePatch() {
+    return win.Patch.unified(exactText('a'), exactText('b'), {
+      nameA: files.a ? files.a.name : '',
+      nameB: files.b ? files.b.name : '',
+      context: settings.contextLines
+    });
+  }
+
+  function updatePatchBar() {
+    var bar = $('patch-bar');
+    var note = $('patch-note');
+    if (!result) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var same = exactText('a') === exactText('b');
+    $('copy-patch').disabled = same;
+    $('download-patch').disabled = same;
+    var notes = [];
+    if (same) notes.push('The texts are exactly the same, so there is no patch.');
+    else if (win.Diff.hiddenDifferences(result) > 0 || (files.a && files.b && files.a.bom !== files.b.bom)) {
+      notes.push('The patch describes the texts exactly, including differences the options hide in the view.');
+    }
+    if (!same && ((files.a && /UTF-16/.test(files.a.encoding)) || (files.b && /UTF-16/.test(files.b.encoding)))) {
+      notes.push('The patch is UTF-8 text, while a file was UTF-16.');
+    }
+    note.textContent = notes.join(' ');
+    note.hidden = !notes.length;
+  }
+
+  function patchFileName() {
+    var f = files.b || files.a;
+    var base = f ? f.name.replace(/\.[^.\/]*$/, '') : '';
+    return (base || 'changes') + '.patch';
+  }
+
+  function copyText(text) {
+    var fallback = function () {
+      var area = doc.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.className = 'sr-only';
+      doc.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
+      area.remove();
+      return ok;
+    };
+    if (win.navigator.clipboard && win.navigator.clipboard.writeText) {
+      return win.navigator.clipboard.writeText(text).then(function () { return true; }, fallback);
+    }
+    return Promise.resolve(fallback());
   }
 
   function onReply(m) {
@@ -175,7 +252,7 @@ var App = (function (win) {
     var texts = running;
     running = null;
     if (m.type === 'result') finish(m.result, texts.a, texts.b);
-    else status.textContent = 'The comparison failed: ' + m.message;
+    else say('The comparison failed: ' + m.message, true);
   }
 
   function showProgress() {
@@ -224,6 +301,7 @@ var App = (function (win) {
     diff.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Results will appear here.';
+    $('patch-bar').hidden = true;
     approxNote.hidden = true;
     viewNote.hidden = true;
     summary.textContent = '';
@@ -239,10 +317,10 @@ var App = (function (win) {
   function onType() {
     win.clearTimeout(timer);
     if (canAuto()) {
-      status.textContent = '';
+      clearComparing();
       timer = win.setTimeout(compare, AUTO_DELAY);
     } else {
-      status.textContent = 'These texts are large, so the result updates when you press Compare.';
+      say('These texts are large, so the result updates when you press Compare.', true);
     }
   }
 
@@ -326,10 +404,10 @@ var App = (function (win) {
   function openFile(side, file) {
     var name = file.name || 'The file';
     var refuse = function (why) {
-      status.textContent = name + ' ' + why + ', so it was not opened.';
+      say(name + ' ' + why + ', so it was not opened.');
     };
     if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return; }
-    status.textContent = 'Opening ' + name + '\u2026';
+    say('Opening ' + name + '\u2026');
     var read = file.arrayBuffer ? file.arrayBuffer() : new Promise(function (resolve, reject) {
       var r = new win.FileReader();
       r.onload = function () { resolve(r.result); };
@@ -342,7 +420,7 @@ var App = (function (win) {
       files[side] = { name: name, size: file.size, encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
       setText(side, out.text);
       showFileInfo(side);
-      status.textContent = '';
+      say('');
       if (result || canAuto()) compare();
       else onType();
     }, function () {
@@ -403,9 +481,27 @@ var App = (function (win) {
   });
 
   $('compare').addEventListener('click', compare);
+  $('copy-patch').addEventListener('click', function () {
+    var patch = makePatch();
+    copyText(patch).then(function (ok) {
+      say(ok ? 'Patch copied.' : 'The patch could not be copied here; use Download patch instead.');
+    });
+  });
+  $('download-patch').addEventListener('click', function () {
+    var blob = new win.Blob([makePatch()], { type: 'text/x-diff' });
+    var url = win.URL.createObjectURL(blob);
+    var link = doc.createElement('a');
+    link.href = url;
+    link.download = patchFileName();
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 10000);
+    say('Patch downloaded as ' + link.download + '.');
+  });
   $('cancel').addEventListener('click', function () {
     cancelRun();
-    status.textContent = 'Comparison cancelled.';
+    say('Comparison cancelled.', true);
   });
   $('swap').addEventListener('click', function () {
     var a = textOf('a');
@@ -425,7 +521,7 @@ var App = (function (win) {
     showFileInfo('a');
     showFileInfo('b');
     win.clearTimeout(timer);
-    status.textContent = '';
+    say('');
     reset();
     textA.focus();
   });

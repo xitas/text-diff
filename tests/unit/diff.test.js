@@ -220,3 +220,12 @@ test('a short alignment budget does not cut the details short', () => {
   assert.equal(res.stats.changed, 400);
   assert.equal(res.approximate, false);
 });
+
+test('hidden differences count what the options hid from the view', () => {
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb\n', 'a\nb\n')), 0);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\r\nb\r\n', 'a\nb\n')), 2, 'line endings, hidden by default');
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb', 'a\nb\n')), 1, 'a missing final newline');
+  assert.equal(Diff.hiddenDifferences(Diff.compare('Hi\nx\n', 'hi\ny\n', { ignoreCase: true })), 1);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\n\nb\n', 'a\nb\n', { ignoreBlankLines: true })), 1);
+  assert.equal(Diff.hiddenDifferences(Diff.compare('a\nb\n', 'a\nc\n')), 0, 'a visible change is not hidden');
+});
