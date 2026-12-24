@@ -2,9 +2,10 @@
 // The results interface in a real page: views, detail levels, moves, folds,
 // navigation, the summary, the phone layout and the options panel.
 const { test, expect } = require('@playwright/test');
-const { compareSample, watch, waitForStored, choose } = require('./helpers.js');
+const {
+  compareSample, watch, waitForStored, choose, layoutModel, foldCounts, showRow, showFold, LONG,
+} = require('./helpers.js');
 
-const rows = (page) => page.locator('#diff .row');
 const pickView = (page, v) => choose(page, 'view', v);
 const pickDetail = (page, v) => choose(page, 'detail', v);
 
@@ -16,10 +17,11 @@ test('three views of the same result, with the summary', async ({ page }) => {
 
   // Side by side: two columns, filler cells, the changed pair on one row.
   await expect(page.locator('input[name=view][value=split]')).toBeChecked();
-  const pair = rows(page).filter({ hasText: 'I recieve the mail' });
+  const pair = await showRow(page, 'I recieve the mail every day');
   await expect(pair.locator('.cell-left')).toContainText('I recieve the mail');
   await expect(pair.locator('.cell-right')).toContainText('I receive the post');
-  await expect(page.locator('#diff .filler').first()).toBeVisible();
+  const filled = await showRow(page, 'new line two');
+  await expect(filled.locator('.cell-left')).toHaveClass(/filler/);
   const box = await pair.boundingBox();
   const left = await pair.locator('.cell-left').boundingBox();
   const right = await pair.locator('.cell-right').boundingBox();
@@ -29,33 +31,62 @@ test('three views of the same result, with the summary', async ({ page }) => {
 
   // Inline: removed lines above added lines, both numbers on unchanged ones.
   await pickView(page, 'inline');
-  const texts = await rows(page).locator('.text').allTextContents();
+  const texts = (await layoutModel(page)).map((r) => r.text);
+  expect(texts.indexOf('old line')).toBeGreaterThan(-1);
   expect(texts.indexOf('old line')).toBeLessThan(texts.indexOf('new line one'));
-  const same = rows(page).filter({ hasText: 'unchanged line number 1' }).first();
+  const same = await showRow(page, 'unchanged line number 1');
   await expect(same.locator('.num')).toHaveText(['7', '2']);
 
-  // Changes only: folds with their count; clicking one opens it.
+  // Changes only: folds with their count; clicking one opens it in place.
   await pickView(page, 'changes');
-  const folds = page.locator('#diff .fold');
-  await expect(folds.first()).toHaveText(/^\u22ef \d+ unchanged lines$/);
-  const before = await rows(page).count();
-  const count = Number((await folds.first().textContent()).match(/\d+/)[0]);
-  await folds.first().click();
-  await expect(rows(page)).toHaveCount(before - 1 + count);
-
-  // Context lines setting changes the folds; it shows only in this view.
+  await expect.poll(() => foldCounts(page)).toEqual([9, 9]);
+  const fold = await showFold(page, 0);
+  await expect(fold).toHaveText('\u22ef 9 unchanged lines');
+  const before = (await layoutModel(page)).length;
+  await fold.locator('button').click();
+  await expect.poll(() => foldCounts(page)).toEqual([9]);
+  expect((await layoutModel(page)).length).toBe(before - 1 + 9);
+  await showRow(page, 'unchanged line number 4');
   await expect(page.locator('#context-field')).toBeVisible();
-  await page.locator('#context').selectOption('0');
-  await expect(rows(page).filter({ hasText: 'unchanged line number 1' })).toHaveCount(0);
-  await page.locator('#context').selectOption('10');
-  expect(await rows(page).count()).toBeGreaterThan(before);
   expect(seen.errors).toEqual([]);
 });
+
+// Context lines change the layout, whatever the window size: the folds
+// shrink by the expected amount, and a line 7 lines from a change shows
+// with 10 lines of context but not with 3.
+for (const [name, height] of [['short', 500], ['tall', 1400]]) {
+  test(`context lines fold unchanged runs, in a ${name} window`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto('./');
+    await compareSample(page);
+    await pickView(page, 'changes');
+    // The second change follows "unchanged line number 15"; number 9 is the
+    // 7th unchanged line before it.
+    const SEVENTH = 'unchanged line number 9';
+    const has = async (text) => (await layoutModel(page)).some((r) => r.text === text);
+    const expected = { 0: [1, 15, 15], 3: [9, 9], 5: [5, 5], 10: [] };
+    for (const n of ['3', '0', '5', '10', '3']) {
+      await page.locator('#context').selectOption(n);
+      await expect.poll(() => foldCounts(page)).toEqual(expected[n]);
+      expect(await has(SEVENTH), `${SEVENTH} with ${n} context lines`).toBe(n === '10');
+      if (expected[n].length) await expect(await showFold(page, 0)).toHaveText(new RegExp(`^\u22ef ${expected[n][0]} unchanged lines?$`));
+    }
+    await page.locator('#context').selectOption('10');
+    await expect.poll(() => has(SEVENTH)).toBe(true);
+    const row = await showRow(page, SEVENTH);
+    await expect(row.locator('.num')).toHaveText(['15', '10']);
+    // Scrolled into view inside the results list.
+    const r = await row.boundingBox();
+    const list = await page.locator('#diff').boundingBox();
+    expect(r.y).toBeGreaterThanOrEqual(list.y);
+    expect(r.y + r.height).toBeLessThanOrEqual(list.y + list.height + 1);
+  });
+}
 
 test('detail levels: whole lines, words or characters', async ({ page }) => {
   await page.goto('./');
   await compareSample(page);
-  const pair = rows(page).filter({ hasText: 'I recieve the mail' });
+  const pair = await showRow(page, 'I recieve the mail every day');
   await expect(pair.locator('del.word')).toHaveText(['i', 'mail']);
   await expect(pair.locator('ins.word')).toHaveText(['i', 'post']);
   // Struck through and underlined, not only colored.
@@ -105,7 +136,7 @@ test('navigation: buttons, Alt+arrows, the outline and announcements', async ({ 
   await page.keyboard.press('Alt+ArrowDown');
   await expect(pos).toHaveText('Change 2 of 3');
   // The outline surrounds the current change's rows.
-  const first = rows(page).filter({ hasText: 'I recieve the mail' });
+  const first = await showRow(page, 'I recieve the mail every day');
   const ob = await outline.boundingBox();
   const fb = await first.boundingBox();
   expect(Math.abs(ob.y - fb.y)).toBeLessThan(2);
@@ -125,10 +156,10 @@ test('screen readers: each line has a hidden label, the summary is a status', as
   await compareSample(page);
   await pickView(page, 'inline');
   await expect(page.locator('#summary')).toHaveAttribute('role', 'status');
-  const labels = await rows(page).locator('.sr-only').allTextContents();
-  expect(labels).toContain('Added, line 18. ');
-  expect(labels).toContain('Changed, old, line 22. ');
-  expect(labels).toContain('Moved away, line 2. ');
+  for (const [text, label] of [['new line one', 'Added, line 18. '], ['I recieve the mail every day', 'Changed, old, line 22. '],
+    ['function total(items) {', 'Moved away, line 2. '], ['unchanged line number 1', 'Unchanged, line 2. ']]) {
+    await expect((await showRow(page, text)).locator('.sr-only').first()).toHaveText(label);
+  }
   await expect(page.locator('#diff')).toHaveAttribute('aria-rowcount', /\d+/);
 });
 
@@ -149,12 +180,13 @@ test('on a phone, side by side shows inline with a note, and nothing scrolls sid
   await compareSample(page);
   await expect(page.locator('input[name=view][value=split]')).toBeChecked();
   await expect(page.locator('#view-note')).toHaveText('Side by side needs a wider screen, so the inline view is shown.');
+  expect((await layoutModel(page)).some((r) => 'left' in r), 'no side-by-side rows in the layout').toBe(false);
   await expect(page.locator('#diff .split-row')).toHaveCount(0);
   await expect(page.locator('#diff .line-row').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await page.locator('#diff').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   // The long line wraps.
-  const long = rows(page).filter({ hasText: 'This long paragraph' }).first();
+  const long = await showRow(page, LONG);
   expect((await long.boundingBox()).height).toBeGreaterThan(60);
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect(page.locator('#view-note')).toBeHidden();
@@ -195,7 +227,7 @@ test('comparing while typing, the size limit, swap and clear', async ({ page }) 
   await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
   await page.getByRole('button', { name: 'Swap sides' }).click();
   await expect(page.locator('#text-a')).toHaveValue('one\nthree\n');
-  await expect(rows(page).filter({ hasText: 'three' }).locator('.cell-left')).toContainText('three');
+  await expect((await showRow(page, 'three')).locator('.cell-left')).toContainText('three');
   // Large texts wait for the button.
   const big = 'line of text\n'.repeat(16000);
   await page.locator('#text-a').evaluate((el, v) => {

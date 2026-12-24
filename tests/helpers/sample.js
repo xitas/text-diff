@@ -11,4 +11,4 @@ const SAMPLE = {
   b: L('Title', ...BODY.slice(0, 15), 'I receive the post every day', 'new line one', 'new line two', LONG + ' Added.', ...BODY.slice(15), ...FN),
 };
 
-module.exports = { SAMPLE };
+module.exports = { SAMPLE, LONG };

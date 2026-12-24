@@ -65,7 +65,7 @@ async function waitForStored(page, key, value) {
   }
 }
 
-const { SAMPLE } = require('../helpers/sample.js');
+const { SAMPLE, LONG } = require('../helpers/sample.js');
 
 // Fills both boxes and compares.
 async function compareSample(page, a = SAMPLE.a, b = SAMPLE.b) {
@@ -82,4 +82,56 @@ async function choose(page, name, value) {
   await expect(page.locator(`input[name="${name}"][value="${value}"]`)).toBeChecked();
 }
 
-module.exports = { FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, compareSample, choose };
+// With virtual scrolling only rows near the screen exist in the page, so
+// what the page shows is checked on the layout model it draws from, and a
+// row is scrolled into view before its drawing is checked.
+
+// The rows of the current layout: { fold } for a fold (its hidden count),
+// { left, right } side by side, or { text, a, b, kind } in one column.
+function layoutModel(page) {
+  return page.evaluate(() => {
+    const layout = App.state().layout;
+    if (!layout) return [];
+    return layout.rows.map((r) => {
+      if (r.fold) return { fold: r.count };
+      if ('left' in r) return { left: r.left && r.left.text, right: r.right && r.right.text };
+      return { text: r.text, a: r.a, b: r.b, kind: r.kind };
+    });
+  });
+}
+
+// Hidden-line counts of the folds, in order.
+async function foldCounts(page) {
+  return (await layoutModel(page)).filter((r) => 'fold' in r).map((r) => r.fold);
+}
+
+// Scrolls the n-th row matching test(row) into view; returns its locator.
+async function showRowWhere(page, test, what) {
+  // Sent as source text: the page's policy forbids eval, as it should.
+  const index = await page.evaluate(`(() => {
+    const rows = App.state().layout.rows;
+    const i = rows.findIndex(${test});
+    if (i >= 0) App.state().view.scrollToRow(i);
+    return i;
+  })()`);
+  if (index < 0) throw new Error(`no row: ${what}`);
+  const row = page.locator(`#diff .row[data-index="${index}"]`);
+  await expect(row).toBeVisible();
+  return row;
+}
+
+// The first row with a line of exactly this text, scrolled into view.
+function showRow(page, text) {
+  const t = JSON.stringify(text);
+  return showRowWhere(page, `(r) => !r.fold && ('left' in r ? (r.left && r.left.text === ${t}) || (r.right && r.right.text === ${t}) : r.text === ${t})`, text);
+}
+
+// The n-th fold row (0-based), scrolled into view.
+function showFold(page, n = 0) {
+  return showRowWhere(page, `((seen) => (r) => r.fold && seen++ === ${n})(0)`, `fold ${n}`);
+}
+
+module.exports = {
+  FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose,
+  layoutModel, foldCounts, showRow, showFold,
+};
