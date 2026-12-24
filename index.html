@@ -240,6 +240,8 @@
             </fieldset>
             <button type="button" id="menu-merge" class="menu-item" aria-keyshortcuts="M">Merge<span class="menu-key" aria-hidden="true">M</span></button>
             <p id="merge-doc-note" class="menu-note" hidden>Merging works for text files; documents can be exported as a report instead.</p>
+            <button type="button" id="menu-share" class="menu-item">Copy share link</button>
+            <p id="share-doc-note" class="menu-note" hidden>Share links work for text comparisons only.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
             <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
@@ -260,6 +262,11 @@
           <button type="button" id="merge-confirm-yes" class="button">Leave</button>
           <button type="button" id="merge-confirm-no" class="button ghost">Stay</button>
         </div>
+      </div>
+      <div id="share-confirm" class="confirm share-confirm" role="alertdialog" aria-labelledby="share-confirm-text" hidden>
+        <p id="share-confirm-text">Anyone with this link can read both texts. It’s not stored anywhere — the text is inside the link.</p>
+        <button type="button" id="share-yes" class="button">Copy link</button>
+        <button type="button" id="share-no" class="button ghost">Cancel</button>
       </div>
       <div class="merge-tabs" id="merge-tabs" role="tablist" aria-label="Merging" hidden>
         <button type="button" role="tab" id="merge-tab-changes" data-merge-tab="changes" aria-selected="true" aria-controls="diff">Changes</button>
@@ -335,6 +342,7 @@
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/outline.js"></script>
 <script src="assets/js/merge.js"></script>
+<script src="assets/js/share.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>

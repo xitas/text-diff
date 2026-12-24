@@ -625,6 +625,84 @@ var App = (function (win) {
     });
   });
 
+  // ---------- Share links ----------
+
+  var shareBox = $('share-confirm');
+
+  // Copy share link: first a note on what a link holds, then the link.
+  function askShare() {
+    setMenu(false);
+    if (!result || isDocMode()) return;
+    shareBox.hidden = false;
+    $('share-yes').focus();
+  }
+
+  function closeShare() {
+    shareBox.hidden = true;
+    moreButton.focus();
+  }
+
+  function copyShareLink() {
+    shareBox.hidden = true;
+    win.Share.encode({
+      a: compared.a, b: compared.b,
+      nameA: files.a ? files.a.name : '', nameB: files.b ? files.b.name : '',
+      options: win.Settings.diffOptions(settings)
+    }).then(function (data) {
+      var url = win.Share.link(win.location.href, data);
+      if (url.length > win.Share.MAX_LINK) {
+        say('Too long to share as a link \u2014 use Download patch or Export report instead.');
+        return;
+      }
+      return copyText(url).then(function (ok) {
+        say(ok ? 'Share link copied. Anyone with it can read both texts.' : 'Copying the link failed.');
+      });
+    }, function () {
+      say('The share link could not be made.');
+    }).then(function () { moreButton.focus(); });
+  }
+
+  // Opens a shared link: both texts, their names and the options, then
+  // compares. A damaged link leaves the page empty. The link is taken out
+  // of the address bar once read.
+  function openShared(data) {
+    return win.Share.decode(data).then(function (p) {
+      clearAll();
+      setText('a', p.a);
+      setText('b', p.b);
+      ['a', 'b'].forEach(function (side) {
+        var name = side === 'a' ? p.nameA : p.nameB;
+        if (!name) return;
+        files[side] = { name: name, size: new win.TextEncoder().encode(side === 'a' ? p.a : p.b).length, encoding: 'UTF-8', bom: false,
+          note: 'Opened from a shared link, which stores the text as UTF-8.', edited: false };
+        showFileInfo(side);
+      });
+      // The options apply to this comparison; they are not saved.
+      settings = win.Settings.clean(Object.assign({}, settings, p.options));
+      syncControls();
+      compareAndShow();
+      say('Opened from a shared link.');
+    }, function (e) {
+      say(e.message === 'This shared link was made by a newer version of Text Diff.' ? e.message + ' Nothing was opened.'
+        : 'This shared link is damaged or incomplete, so nothing was opened.');
+    }).then(function () {
+      if (win.history && win.history.replaceState) win.history.replaceState(null, '', win.location.href.replace(/#.*$/, ''));
+    });
+  }
+
+  function checkHash() {
+    var data = win.Share.fromHash(win.location.hash);
+    if (data !== null) openShared(data);
+  }
+
+  $('menu-share').addEventListener('click', askShare);
+  $('share-yes').addEventListener('click', copyShareLink);
+  $('share-no').addEventListener('click', closeShare);
+  shareBox.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeShare(); }
+  });
+  win.addEventListener('hashchange', checkHash);
+
   // ---------- Document layout: the sidebar ----------
 
   var sidebar = $('doc-sidebar');
@@ -635,6 +713,8 @@ var App = (function (win) {
     var on = isDocMode() && !!layout;
     $('menu-merge').hidden = isDocMode();
     $('merge-doc-note').hidden = !isDocMode();
+    $('menu-share').hidden = isDocMode();
+    $('share-doc-note').hidden = !isDocMode();
     sidebar.hidden = !on;
     sheetOpen.hidden = !on;
     $('results').classList.toggle('doc-layout', on);
@@ -736,6 +816,7 @@ var App = (function (win) {
 
   function reset() {
     cancelRun();
+    shareBox.hidden = true;
     comparedDocs = { a: null, b: null };
     wasDocMode = false;
     sidebar.hidden = true;
@@ -776,7 +857,7 @@ var App = (function (win) {
       var reopenLabel = doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen');
       var home = screen === 'results' ? $('chip-' + side) : $('file-info-' + side);
       if (reopenLabel.parentNode !== home) home.appendChild(reopenLabel);
-      reopenLabel.hidden = !files[side] || !!files[side].doc;
+      reopenLabel.hidden = !files[side] || !!files[side].doc || !files[side].bytes;
     });
     if (screen === 'start') refreshGutters();
   }
@@ -1001,7 +1082,7 @@ var App = (function (win) {
     var f = files[side];
     box.hidden = !f;
     note.hidden = !f || !f.note;
-    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f || !!f.doc;
+    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f || !!f.doc || !f.bytes;
     updatePane(side);
     if (!f) return;
     note.textContent = f.note || '';
@@ -1478,6 +1559,7 @@ var App = (function (win) {
   updatePane('b');
   setScreen('start');
   updateNav();
+  checkHash();
 
   return {
     theme: theme,
