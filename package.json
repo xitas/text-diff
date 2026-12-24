@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
-    "diff": "9.0.0"
+    "diff": "9.0.0",
+    "pdfjs-dist": "6.5.438"
   }
 }
