@@ -45,18 +45,19 @@ for (const [mode, setup] of [['worker', null], ['page', () => { delete window.Wo
   });
 }
 
-test('a long PDF shows progress per page and can be cancelled; the box keeps its text', async ({ page }) => {
+test('a PDF being read shows its progress and can be cancelled; the box keeps its text', async ({ page }) => {
   await page.goto('./');
   await page.locator('#text-a').fill('kept text\n');
-  // About 600 full pages, so reading takes long enough to cancel.
-  const para = 'A paragraph of text that fills the page with words, line after line, so there is plenty to read on every single page here.';
-  const blocks = Array.from({ length: 4000 }, (_, i) => ({ p: `${i + 1}. ${para}` }));
-  await open(page, 'a', pdfFile('long.pdf', B.document(blocks)));
+  // Hold back the character map the Japanese text needs, so reading waits
+  // on page 1 of 3 until it is cancelled: no race with a fast machine.
+  await page.route('**/cmaps/**', () => {});
+  const jp = { x: 72, y: 700, size: 12, text: '\u65e5\u672c\u8a9e', cjk: true };
+  await open(page, 'a', pdfFile('slow.pdf', B.pdf([{ lines: [jp] }, { lines: [jp] }, { lines: [jp] }])));
   const reading = page.locator('#reading-a');
-  await expect(reading.locator('.reading-text')).toHaveText(/^Reading long\.pdf: page \d+ of \d{3}$/);
+  await expect(reading.locator('.reading-text')).toHaveText('Reading slow.pdf: page 1 of 3');
   await reading.getByRole('button', { name: 'Cancel' }).click();
   await expect(reading).toBeHidden();
-  await expect(page.locator('#status')).toHaveText('Reading long.pdf was cancelled.');
+  await expect(page.locator('#status')).toHaveText('Reading slow.pdf was cancelled.');
   await expect(page.locator('#text-a')).toHaveValue('kept text\n');
   await expect(page.locator('#doc-a')).toBeHidden();
 });
