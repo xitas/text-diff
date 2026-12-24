@@ -236,6 +236,27 @@ textarea::placeholder {
   opacity: 1;
 }
 
+/* The opened file's name, size and encoding, above its box. */
+.file-info {
+  margin: 0 0 0.5rem;
+}
+
+.file-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file-info .note {
+  margin: 0;
+}
+
+/* A file is being dragged over this box. */
+.panel.drop-target {
+  outline: 2px dashed var(--focus);
+  outline-offset: -2px;
+}
+
 /* A large text kept in memory instead of the text box. */
 .big-text {
   min-height: 14rem;

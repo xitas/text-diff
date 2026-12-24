@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const { settled, watch, withKit, waitForStored, compareSample, choose } = require('./helpers.js');
 
-test('the skeleton is labelled and its placeholders answer', async ({ page }) => {
+test('the page is labelled and shows typed text safely', async ({ page }) => {
   const seen = watch(page);
   await page.goto('./');
   await expect(page).toHaveTitle('Text Diff');
@@ -16,8 +16,6 @@ test('the skeleton is labelled and its placeholders answer', async ({ page }) =>
   await expect(page.getByRole('group', { name: 'Theme' }).getByRole('button')).toHaveCount(3);
   await expect(page.getByRole('region', { name: 'Results' })).toContainText('Results will appear here.');
 
-  await page.getByRole('button', { name: 'Open file for the original text' }).click();
-  await expect(page.locator('#status')).toHaveText('Opening files will come in a later version.');
 
   // Typed text is never parsed as HTML.
   await compareSample(page, 'same line\nthe quick brown fox\n<img src=x onerror="window.pwned=1">\nend\n',

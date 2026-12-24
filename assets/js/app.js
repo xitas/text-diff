@@ -23,6 +23,8 @@ var App = (function (win) {
   var LARGE_LINES = 10000;
   var LARGE_CHARS = 2000000;
   var big = { a: null, b: null };
+  // The file each side was opened from: { name, size, encoding, bom, note, edited }.
+  var files = { a: null, b: null };
   var status = $('status');
   var summary = $('summary');
   var announce = $('announce');
@@ -159,6 +161,12 @@ var App = (function (win) {
     updateNav();
   }
 
+  function onEdit(e) {
+    var side = e.target === textA ? 'a' : 'b';
+    if (files[side] && !files[side].edited) { files[side].edited = true; showFileInfo(side); }
+    onType();
+  }
+
   function onType() {
     win.clearTimeout(timer);
     if (canAuto()) {
@@ -220,6 +228,54 @@ var App = (function (win) {
     onType();
   }
 
+  // ---------- Files ----------
+
+  function hasFiles(e) {
+    var types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+  }
+
+  function showFileInfo(side) {
+    var box = $('file-info-' + side);
+    var f = files[side];
+    box.hidden = !f;
+    if (!f) return;
+    box.querySelector('.file-name').textContent = f.name + ' \u00b7 ' + win.TextFiles.formatSize(f.size) + ' \u00b7 ' + f.encoding +
+      (f.bom ? ' with byte order mark' : '') + (f.edited ? ' \u00b7 edited' : '');
+    var note = box.querySelector('.file-note');
+    note.textContent = f.note || '';
+    note.hidden = !f.note;
+  }
+
+  // Reads a file into one side. Binary or unreadable files leave the box
+  // as it was and say why.
+  function openFile(side, file) {
+    var name = file.name || 'The file';
+    var refuse = function (why) {
+      status.textContent = name + ' ' + why + ', so it was not opened.';
+    };
+    if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return; }
+    status.textContent = 'Opening ' + name + '\u2026';
+    var read = file.arrayBuffer ? file.arrayBuffer() : new Promise(function (resolve, reject) {
+      var r = new win.FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsArrayBuffer(file);
+    });
+    read.then(function (buffer) {
+      var out = win.TextFiles.decode(new Uint8Array(buffer));
+      if (!out.ok) { refuse(out.message); return; }
+      files[side] = { name: name, size: file.size, encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
+      setText(side, out.text);
+      showFileInfo(side);
+      status.textContent = '';
+      if (result || canAuto()) compare();
+      else onType();
+    }, function () {
+      refuse('could not be read');
+    });
+  }
+
   // ---------- Navigation ----------
 
   function updateNav() {
@@ -246,8 +302,29 @@ var App = (function (win) {
   // ---------- Wiring ----------
 
   Array.prototype.forEach.call(doc.querySelectorAll('[data-open-file]'), function (button) {
-    button.addEventListener('click', function () {
-      status.textContent = 'Opening files will come in a later version.';
+    var side = button.getAttribute('data-open-file');
+    var input = $('file-' + side);
+    button.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () {
+      if (input.files && input.files[0]) openFile(side, input.files[0]);
+      input.value = '';
+    });
+    // Each box also takes a dropped file.
+    var panel = button.closest('.panel');
+    panel.addEventListener('dragover', function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      panel.classList.add('drop-target');
+    });
+    panel.addEventListener('dragleave', function (e) {
+      if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop-target');
+    });
+    panel.addEventListener('drop', function (e) {
+      panel.classList.remove('drop-target');
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      openFile(side, e.dataTransfer.files[0]);
     });
   });
 
@@ -256,18 +333,26 @@ var App = (function (win) {
     var a = textOf('a');
     setText('a', textOf('b'));
     setText('b', a);
+    var f = files.a;
+    files.a = files.b;
+    files.b = f;
+    showFileInfo('a');
+    showFileInfo('b');
     if (result || canAuto()) compare();
   });
   $('clear').addEventListener('click', function () {
     setText('a', '');
     setText('b', '');
+    files.a = files.b = null;
+    showFileInfo('a');
+    showFileInfo('b');
     win.clearTimeout(timer);
     status.textContent = '';
     reset();
     textA.focus();
   });
-  textA.addEventListener('input', onType);
-  textB.addEventListener('input', onType);
+  textA.addEventListener('input', onEdit);
+  textB.addEventListener('input', onEdit);
   textA.addEventListener('paste', onPaste);
   textB.addEventListener('paste', onPaste);
   Array.prototype.forEach.call(doc.querySelectorAll('[data-big-edit]'), function (button) {
@@ -281,6 +366,8 @@ var App = (function (win) {
     button.addEventListener('click', function () {
       var side = button.getAttribute('data-big-remove');
       setText(side, '');
+      files[side] = null;
+      showFileInfo(side);
       boxes[side].focus();
       onType();
     });
@@ -314,6 +401,7 @@ var App = (function (win) {
     compare: compare,
     // Puts a text on one side (large texts are kept out of the text box).
     setText: function (side, text) { setText(side, String(text)); onType(); },
+    files: function () { return { a: files.a, b: files.b }; },
     state: function () {
       return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
     }

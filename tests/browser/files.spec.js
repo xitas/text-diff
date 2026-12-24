@@ -1,0 +1,93 @@
+'use strict';
+// Opening and dropping text files: name, size and encoding, notes, and
+// refusing binary files.
+const { test, expect } = require('@playwright/test');
+
+const file = (name, bytes, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(bytes) });
+
+// Opens a file through the Open file button and the system file chooser.
+async function openWithButton(page, side, f) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: `Open file for the ${side === 'a' ? 'original' : 'changed'} text` }).click();
+  await (await chooser).setFiles(f);
+}
+
+// Drops a file on a box the way a browser does: dragover, then drop.
+async function dropFile(page, side, name, bytes) {
+  const dt = await page.evaluateHandle(([n, b]) => {
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(b)], n, { type: 'text/plain' }));
+    return data;
+  }, [name, [...bytes]]);
+  const target = `#text-${side}`;
+  await page.dispatchEvent(target, 'dragenter', { dataTransfer: dt });
+  await page.dispatchEvent(target, 'dragover', { dataTransfer: dt });
+  await page.dispatchEvent(target, 'drop', { dataTransfer: dt });
+}
+
+test('Open file reads a UTF-8 file and shows its name, size and encoding', async ({ page }) => {
+  await page.goto('./');
+  await openWithButton(page, 'a', file('notes.txt', 'first line\nsecond line\n'));
+  await expect(page.locator('#text-a')).toHaveValue('first line\nsecond line\n');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('notes.txt \u00b7 23 bytes \u00b7 UTF-8');
+  await expect(page.locator('#file-info-a .file-note')).toBeHidden();
+  // With a byte order mark, which is not put into the text.
+  await openWithButton(page, 'b', file('bom.txt', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('first line\nthird line\n')])));
+  await expect(page.locator('#text-b')).toHaveValue('first line\nthird line\n');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('bom.txt \u00b7 25 bytes \u00b7 UTF-8 with byte order mark');
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  // Typing marks the file as edited.
+  await page.locator('#text-a').press('End');
+  await page.locator('#text-a').type('!');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText(/ \u00b7 edited$/);
+});
+
+test('the encoding note for Windows-1252 and for unreadable characters', async ({ page }) => {
+  await page.goto('./');
+  await openWithButton(page, 'a', file('old.txt', [0x63, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x71, 0x94, 0x0a]));
+  await expect(page.locator('#text-a')).toHaveValue('café \u201cq\u201d\n');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('old.txt \u00b7 9 bytes \u00b7 Windows-1252');
+  await expect(page.locator('#file-info-a .file-note')).toHaveText('Read as Windows-1252 because the file is not valid UTF-8.');
+  await openWithButton(page, 'b', file('broken.txt', Buffer.concat([Buffer.from('Grüße aus Köln '), Buffer.from([0xff]), Buffer.from('\n')])));
+  await expect(page.locator('#file-info-b .file-note')).toHaveText(/1 character could not be read and is shown as \ufffd\./);
+  // UTF-16 with a byte order mark.
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('héllo\n', 'utf16le')]);
+  await openWithButton(page, 'b', file('wide.txt', le));
+  await expect(page.locator('#text-b')).toHaveValue('héllo\n');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('wide.txt \u00b7 14 bytes \u00b7 UTF-16 LE with byte order mark');
+});
+
+test('binary files are refused and the box stays as it was', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#text-a').fill('keep me\n');
+  await openWithButton(page, 'a', file('photo.png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13], 'image/png'));
+  await expect(page.locator('#status')).toHaveText('photo.png looks like a PNG image, not a text file, so it was not opened.');
+  await expect(page.locator('#text-a')).toHaveValue('keep me\n');
+  await expect(page.locator('#file-info-a')).toBeHidden();
+  await openWithButton(page, 'a', file('archive.zip', [0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0], 'application/zip'));
+  await expect(page.locator('#status')).toHaveText(/archive\.zip looks like a ZIP archive/);
+  await expect(page.locator('#text-a')).toHaveValue('keep me\n');
+});
+
+test('a file dropped on a box opens there', async ({ page }) => {
+  await page.goto('./');
+  await dropFile(page, 'b', 'dropped.txt', Buffer.from('dropped text\n'));
+  await expect(page.locator('#text-b')).toHaveValue('dropped text\n');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('dropped.txt \u00b7 13 bytes \u00b7 UTF-8');
+  await expect(page.locator('.panel.drop-target')).toHaveCount(0);
+  await expect(page.locator('#text-a')).toHaveValue('');
+});
+
+test('a large file uses the in-memory card; swap and clear move the file info', async ({ page }) => {
+  await page.goto('./');
+  const big = Array.from({ length: 12000 }, (_, i) => `row ${i}`).join('\n') + '\n';
+  await openWithButton(page, 'a', file('big.log', big));
+  await expect(page.locator('#big-a')).toBeVisible();
+  await expect(page.locator('#text-a')).toBeHidden();
+  await expect(page.locator('#file-info-a .file-name')).toHaveText(/^big\.log \u00b7 \d+ KB \u00b7 UTF-8$/);
+  await page.getByRole('button', { name: 'Swap sides' }).click();
+  await expect(page.locator('#file-info-b .file-name')).toHaveText(/^big\.log/);
+  await expect(page.locator('#file-info-a')).toBeHidden();
+  await page.getByRole('button', { name: 'Clear both' }).click();
+  await expect(page.locator('#file-info-b')).toBeHidden();
+});
