@@ -746,16 +746,16 @@ var App = (function (win) {
   var EXAMPLE_A = [
     '# Release notes', '', '## Version 2.4', '', 'Released on March 3, 2026.', '',
     '- Faster startup on older phones', '- Export to CSV and PDF', '',
+    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly on phones', '',
     '## Settings', '', 'timeout: 30', 'retries: 3', '',
-    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly', '',
-    '## Thanks', '', 'Thanks to everyone who tested the beta.', ''
+    '## Thanks', '', 'Thanks to everyone who tested the beta.', 'We read every report you sent.', ''
   ].join('\n');
   var EXAMPLE_B = [
     '# Release notes', '', '## Version 2.4', '', 'Released on March 10, 2026.', '',
     '- Dark mode follows your system setting', '- Search works offline', '- Export to CSV and PDF', '',
     '## Settings', '', 'timeout: 45', 'retries: 3', '',
-    '## Thanks', '', 'Thanks to everyone who reported bugs in the beta.', '',
-    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly', ''
+    '## Thanks', '', 'Thanks to everyone who reported bugs in the beta.', 'We read every report you sent.', '',
+    '## Known issues', '', '- Printing is slow on Firefox', '- Large tables scroll slowly on phones', ''
   ].join('\n');
   Array.prototype.forEach.call(doc.querySelectorAll('[data-example]'), function (b) {
     b.addEventListener('click', function () {
