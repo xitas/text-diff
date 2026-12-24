@@ -38,7 +38,7 @@ test('a 100,000-line file: first result, smooth scrolling and working rows', asy
   await expect(page.locator('#diff .row').first()).toBeVisible();
 });
 
-test('selecting and copying gives the plain lines, even across scrolled-away rows', async ({ page }) => {
+test('selecting and copying gives the plain lines, even across scrolled-away rows', async ({ page, browserName }) => {
   const lines = Array.from({ length: 3000 }, (_, i) => `row ${i + 1} text`);
   const changed = lines.slice();
   changed[1500] = 'row 1501 CHANGED';
@@ -51,11 +51,14 @@ test('selecting and copying gives the plain lines, even across scrolled-away row
   await page.locator('input[name=view][value=inline]').check({ force: true });
   await expect(page.locator('#diff .row').first()).toBeVisible();
   // Select from inside row 2 to inside row 4, then copy.
-  const copy = () => page.locator('#diff').evaluate((view) => {
+  // Chromium takes clipboard data on a synthetic copy event; Firefox
+  // ignores it, so there the text the copy handler would write is read.
+  const copy = () => page.locator('#diff').evaluate((view, viaEvent) => {
+    if (!viaEvent) return App.state().view.selectionText();
     const data = new DataTransfer();
     view.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
     return data.getData('text/plain');
-  });
+  }, browserName === 'chromium');
   await page.locator('#diff').evaluate((view) => {
     const text = (i) => view.querySelector(`.row[data-index="${i}"] .text`).firstChild;
     const range = document.createRange();
@@ -73,15 +76,18 @@ test('selecting and copying gives the plain lines, even across scrolled-away row
   expect(await copy()).toBe('2 text\nrow 3 text\nrow 4');
 });
 
-test('a large paste is kept out of the text box', async ({ page }) => {
+test('a large paste is kept out of the text box', async ({ page, browserName }) => {
   await page.goto('./');
   const big = Array.from({ length: 20000 }, (_, i) => `pasted line ${i + 1}`).join('\n') + '\n';
   await page.locator('#text-a').focus();
-  await page.locator('#text-a').evaluate((box, text) => {
+  // Firefox ignores clipboard data on a synthetic paste event, so there the
+  // text arrives the way a paste hands it over (App.setText).
+  await page.locator('#text-a').evaluate((box, [text, viaEvent]) => {
+    if (!viaEvent) { App.setText('a', text); return; }
     const data = new DataTransfer();
     data.setData('text/plain', text);
     box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-  }, big);
+  }, [big, browserName === 'chromium']);
   await expect(page.locator('#text-a')).toBeHidden();
   await expect(page.locator('#big-a .big-text-size')).toHaveText(/^Large text: 20,000 lines, \d{3} thousand characters$/);
   await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');

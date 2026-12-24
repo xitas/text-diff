@@ -312,6 +312,8 @@ var DiffView = (function (win) {
         node.classList.toggle('current', index >= 0 && node.getAttribute('data-change') === String(index));
       });
       placeBox();
+      // Bring the change into view in the page too, not only in the list.
+      if (scroll !== false && !box.hidden && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
     }
 
     function rowElement(i) {
@@ -363,10 +365,11 @@ var DiffView = (function (win) {
       else viewport.removeAttribute('data-select-side');
     });
 
-    // Copy plain line text, even for rows scrolled out of the page.
-    viewport.addEventListener('copy', function (e) {
+    // The selected lines as plain text (no numbers, signs or labels), even
+    // for rows scrolled out of the page; null when nothing here is selected.
+    function selectionText() {
       var sel = win.getSelection();
-      if (!state || !sel || !sel.rangeCount || sel.isCollapsed || !e.clipboardData) return;
+      if (!state || !sel || !sel.rangeCount || sel.isCollapsed) return null;
       var range = sel.getRangeAt(0);
       var rowOf = function (node) {
         var x = node.nodeType === 1 ? node : node.parentElement;
@@ -375,7 +378,7 @@ var DiffView = (function (win) {
       };
       var i0 = rowOf(range.startContainer);
       var i1 = rowOf(range.endContainer);
-      if (i0 < 0 || i1 < 0) return;
+      if (i0 < 0 || i1 < 0) return null;
       var side = state.mode === 'split' ? (viewport.getAttribute('data-select-side') || 'left') : null;
       var out = [];
       for (var i = i0; i <= i1; i++) {
@@ -395,7 +398,13 @@ var DiffView = (function (win) {
         }
         out.push(text);
       }
-      e.clipboardData.setData('text/plain', out.join('\n'));
+      return out.join('\n');
+    }
+
+    viewport.addEventListener('copy', function (e) {
+      var text = selectionText();
+      if (text === null || !e.clipboardData) return;
+      e.clipboardData.setData('text/plain', text);
       e.preventDefault();
     });
 
@@ -406,6 +415,7 @@ var DiffView = (function (win) {
       scrollToRow: scrollToRow,
       rowElement: rowElement,
       drawNow: draw,
+      selectionText: selectionText,
       stats: function () { return { rows: n, live: live.size, height: offsets[n] }; }
     };
   }
