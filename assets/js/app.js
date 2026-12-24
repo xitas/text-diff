@@ -1359,7 +1359,8 @@ var App = (function (win) {
   var mac = /Mac|iPhone|iPad/.test(win.navigator.platform || '');
   if (mac) $('kbd-hint').replaceChildren((function () { var k = doc.createElement('kbd'); k.textContent = '\u2318'; return k; }()), doc.createTextNode(' + '), (function () { var k = doc.createElement('kbd'); k.textContent = 'Enter'; return k; }()));
   doc.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    // Not while merging: comparing again would drop the merge.
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !merging) {
       e.preventDefault();
       compareAndShow();
     }
@@ -1579,11 +1580,40 @@ var App = (function (win) {
     return !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable);
   }
 
-  // Merging: M starts it; Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) undo and redo
-  // its choices outside the text boxes.
+  var shortcutsDialog = $('shortcuts-dialog');
+  function showShortcuts() {
+    setMenu(false);
+    if (shortcutsDialog.open) return;
+    if (shortcutsDialog.showModal) shortcutsDialog.showModal(); else shortcutsDialog.setAttribute('open', '');
+    $('shortcuts-close').focus();
+  }
+  $('menu-shortcuts').addEventListener('click', showShortcuts);
+  $('shortcuts-close').addEventListener('click', function () { shortcutsDialog.close(); });
+
+  var VIEWS = ['split', 'inline', 'changes', 'redline'];
+
+  // Shortcuts outside text boxes: ? this list; Alt+1 to 4 the views (by key
+  // position, so Option+digit works on a Mac); M merging; Ctrl+Z and
+  // Ctrl+Shift+Z (Ctrl+Y) undo and redo merge choices.
   doc.addEventListener('keydown', function (e) {
     if (typing(e.target) || e.defaultPrevented) return;
     var mod = e.ctrlKey || e.metaKey;
+    if (e.key === '?' && !mod && !e.altKey) {
+      e.preventDefault();
+      showShortcuts();
+      return;
+    }
+    var digit = /^Digit([1-4])$/.exec(e.code);
+    if (digit && e.altKey && !mod && !e.shiftKey && result && app.getAttribute('data-screen') === 'results') {
+      e.preventDefault();
+      var radio = doc.querySelector('#toolbar input[name="view"][value="' + VIEWS[Number(digit[1]) - 1] + '"]');
+      if (radio && !radio.checked) {
+        radio.checked = true;
+        radio.dispatchEvent(new win.Event('change', { bubbles: true }));
+      }
+      say('View: ' + radio.parentNode.textContent.trim() + '.');
+      return;
+    }
     if (merging && mod && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) {
       e.preventDefault();
       mergeUndo(e.code === 'KeyY' || e.shiftKey);

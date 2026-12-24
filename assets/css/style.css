@@ -1691,6 +1691,35 @@ ins.word {
   font-size: 0.8125rem;
 }
 
+/* The list of keyboard shortcuts. */
+.shortcuts-dialog {
+  height: auto;
+  width: min(42rem, 94vw);
+}
+
+.shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.shortcuts th,
+.shortcuts td {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.shortcuts thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.shortcuts tbody th {
+  font-weight: 400;
+}
+
 /* ===== Status bar ===== */
 .status-bar {
   display: flex;

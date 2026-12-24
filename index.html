@@ -244,6 +244,7 @@
             <button type="button" id="menu-share" class="menu-item">Copy share link</button>
             <p id="share-doc-note" class="menu-note" hidden>Share links work for text comparisons only.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
+            <button type="button" id="menu-shortcuts" class="menu-item" aria-keyshortcuts="Shift+Slash">Keyboard shortcuts<span class="menu-key" aria-hidden="true">?</span></button>
             <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
         </div>
@@ -311,6 +312,27 @@
       <p class="status-bar" id="status-bar" hidden></p>
     </section>
   </main>
+
+  <dialog id="shortcuts-dialog" class="extracted shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="extracted-head">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <button type="button" class="button" id="shortcuts-close">Close</button>
+    </div>
+    <table class="shortcuts">
+      <thead><tr><th scope="col">Action</th><th scope="col">Windows and Linux</th><th scope="col">Mac</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Compare</th><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td><kbd>⌘</kbd> + <kbd>Enter</kbd></td></tr>
+        <tr><th scope="row">Previous or next change</th><td><kbd>Alt</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td><td><kbd>⌥</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td></tr>
+        <tr><th scope="row">Side by side, Inline, Changes only, Redline</th><td><kbd>Alt</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td><kbd>⌥</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td></tr>
+        <tr><th scope="row">New comparison</th><td><kbd>Alt</kbd> + <kbd>N</kbd></td><td><kbd>⌥</kbd> + <kbd>N</kbd></td></tr>
+        <tr><th scope="row">Merge mode</th><td><kbd>M</kbd></td><td><kbd>M</kbd></td></tr>
+        <tr><th scope="row">Undo or redo while merging</th><td><kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td><kbd>⌘</kbd> + <kbd>Z</kbd>, <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td></tr>
+        <tr><th scope="row">This list</th><td><kbd>?</kbd></td><td><kbd>?</kbd></td></tr>
+        <tr><th scope="row">Close a dialog or menu</th><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
+      </tbody>
+    </table>
+    <p class="note">M and ? don’t work while you type in a text box. With a screen reader in browse mode, the reader may take M first; use the ⋯ menu instead. Escape never clears anything.</p>
+  </dialog>
 
   <dialog id="export-dialog" class="extracted export-dialog" aria-labelledby="export-title" aria-describedby="export-note">
     <div class="extracted-head">
