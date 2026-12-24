@@ -173,6 +173,106 @@ test('the invisible-differences chip and the ⋯ menu', async ({ page }) => {
   await expect(page.locator('#editors')).toBeVisible();
 });
 
+async function openWithButton(page, side, name, text) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: `Open file for the ${side === 'a' ? 'original' : 'changed'} text` }).click();
+  await (await chooser).setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await expect(page.locator(`#source-${side}`)).toHaveText(name);
+}
+
+test('New comparison, and replacing one side from the file bar', async ({ page }) => {
+  await page.goto('./');
+  await openWithButton(page, 'a', 'v1.txt', 'one\ntwo\n');
+  await openWithButton(page, 'b', 'v2.txt', 'one\nthree\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  // Escape on the results screen changes nothing.
+  await page.locator('#more').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#file-bar')).toBeVisible();
+  await expect(page.locator('#chip-a .chip-text')).toHaveText('Original \u00b7 v1.txt \u00b7 2 lines \u00b7 UTF-8');
+  // Opened files can be opened again, so New comparison doesn't ask.
+  const button = page.getByRole('button', { name: 'New comparison' });
+  await expect(button).toHaveAttribute('title', 'New comparison (Alt+N)');
+  await button.click();
+  await expect(page.locator('#new-confirm')).toBeHidden();
+  await expect(page.locator('#editors')).toBeVisible();
+  await expect(page.locator('#file-bar')).toBeHidden();
+  await expect(page.locator('#results')).toBeHidden();
+  for (const side of ['a', 'b']) {
+    await expect(page.locator(`#text-${side}`)).toHaveValue('');
+    await expect(page.locator(`#source-${side}`)).toHaveText('empty');
+    await expect(page.locator(`#drop-${side}`)).toBeVisible();
+  }
+  await expect(page.locator('#text-a')).toBeFocused();
+  expect(await page.evaluate(() => App.state().result)).toBeNull();
+  // Two other files, compared.
+  await openWithButton(page, 'a', 'old.md', 'alpha\nbeta\n');
+  await openWithButton(page, 'b', 'new.md', 'alpha\nbeta\ngamma\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#summary')).toHaveText('1 added');
+  // A file name in the file bar opens a file for that side only, and the
+  // comparison runs again at once, staying on the results screen.
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Changed: new.md. Open another file in its place' }).click();
+  await (await chooser).setFiles({ name: 'newer.md', mimeType: 'text/plain', buffer: Buffer.from('alpha\ndelta\n') });
+  await expect(page.locator('#chip-b .chip-text')).toHaveText('Changed \u00b7 newer.md \u00b7 2 lines \u00b7 UTF-8');
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  await expect(page.locator('#editors')).toBeHidden();
+  expect(await page.evaluate(() => App.state().compared)).toEqual({ a: 'alpha\nbeta\n', b: 'alpha\ndelta\n' });
+  // Dropping a file on a name does the same.
+  const dt = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['alpha\ndelta\n'], 'same.md', { type: 'text/plain' }));
+    return data;
+  });
+  for (const type of ['dragenter', 'dragover', 'drop']) await page.dispatchEvent('#chip-a .chip-file', type, { dataTransfer: dt });
+  await expect(page.locator('#chip-a .chip-text')).toHaveText('Original \u00b7 same.md \u00b7 2 lines \u00b7 UTF-8');
+  await expect(page.locator('#summary')).toHaveText('The texts are identical');
+  await expect(page.locator('#file-bar')).toBeVisible();
+});
+
+test('New comparison asks first about typed text, in the page; Alt+N and the phone menu', async ({ page }) => {
+  await page.goto('./');
+  page.on('dialog', () => { throw new Error('no browser dialogs'); });
+  await page.locator('#text-a').fill('typed one\n');
+  await page.locator('#text-b').fill('typed two\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#summary')).not.toHaveText('');
+  // Alt+N asks; Keep (the focused choice) and Escape keep everything.
+  await page.keyboard.press('Alt+KeyN');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('typed text will be cleared');
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeHidden();
+  await expect(page.getByRole('button', { name: 'New comparison' })).toBeFocused();
+  await expect(page.locator('#file-bar')).toBeVisible();
+  expect(await page.evaluate(() => App.state().compared)).toEqual({ a: 'typed one\n', b: 'typed two\n' });
+  // Discard clears both sides.
+  await page.getByRole('button', { name: 'New comparison' }).click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.locator('#editors')).toBeVisible();
+  await expect(page.locator('#text-a')).toHaveValue('');
+  await expect(page.locator('#text-b')).toHaveValue('');
+  await expect(page.locator('#results')).toBeHidden();
+  // On a phone the button is in the ⋯ menu.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#text-a').fill('phone a\n');
+  await page.getByRole('tab', { name: 'Changed' }).click();
+  await page.locator('#text-b').fill('phone b\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#new-comparison')).toBeHidden();
+  await openMenu(page);
+  const item = page.locator('#more-menu').getByRole('button', { name: 'New comparison' });
+  expect((await item.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await item.click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.locator('#text-a')).toBeVisible();
+  await expect(page.locator('#text-a')).toHaveValue('');
+});
+
 test('phone: tabs, and a bottom bar with Compare', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');

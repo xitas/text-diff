@@ -45,6 +45,12 @@
       <span class="file-arrow" aria-hidden="true">→</span>
       <span class="file-chip" id="chip-b"></span>
       <button type="button" id="edit-texts" class="button ghost">Edit texts</button>
+      <button type="button" id="new-comparison" class="button ghost" title="New comparison (Alt+N)" aria-keyshortcuts="Alt+N">New comparison</button>
+      <div id="new-confirm" class="confirm" role="alertdialog" aria-labelledby="new-confirm-text" hidden>
+        <p id="new-confirm-text">Start over? The typed text will be cleared and can't be brought back.</p>
+        <button type="button" id="new-confirm-yes" class="button">Discard</button>
+        <button type="button" id="new-confirm-no" class="button ghost">Keep</button>
+      </div>
     </div>
 
     <section class="editors" id="editors" aria-label="Texts to compare">
@@ -206,6 +212,7 @@
               <label class="check"><input type="radio" name="textFont" value="proportional"> Proportional</label>
             </fieldset>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
+            <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
         </div>
       </div>

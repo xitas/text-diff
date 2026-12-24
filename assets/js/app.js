@@ -428,6 +428,7 @@ var App = (function (win) {
   function setScreen(screen) {
     app.setAttribute('data-screen', screen);
     $('file-bar').hidden = screen !== 'results';
+    $('new-confirm').hidden = true;
     // Reopen as goes with the file: in the pane, or in the file bar.
     ['a', 'b'].forEach(function (side) {
       var reopenLabel = doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen');
@@ -481,7 +482,17 @@ var App = (function (win) {
       name.className = 'side';
       name.textContent = side === 'a' ? 'Original' : 'Changed';
       label.appendChild(name);
-      label.appendChild(doc.createTextNode(' \u00b7 ' + parts.join(' \u00b7 ')));
+      label.appendChild(doc.createTextNode(' \u00b7 '));
+      // The name is a button that opens another file for this side only.
+      var pick = doc.createElement('button');
+      pick.type = 'button';
+      pick.className = 'chip-file';
+      pick.textContent = parts[0];
+      pick.setAttribute('data-replace', side);
+      pick.title = 'Open another file in its place, or drop one here';
+      pick.setAttribute('aria-label', name.textContent + ': ' + parts[0] + '. Open another file in its place');
+      label.appendChild(pick);
+      label.appendChild(doc.createTextNode(' \u00b7 ' + parts.slice(1).join(' \u00b7 ')));
       if (!label.parentNode) chip2.insertBefore(label, chip2.firstChild);
     });
   }
@@ -817,7 +828,8 @@ var App = (function (win) {
     if (result || canAuto()) compare();
     if (result) updateFileBar();
   });
-  $('clear').addEventListener('click', function () {
+  // Empties both sides (stopping any comparison) and shows the start screen.
+  function clearAll() {
     setText('a', '');
     setText('b', '');
     files.a = files.b = null;
@@ -826,7 +838,78 @@ var App = (function (win) {
     win.clearTimeout(timer);
     say('');
     reset();
+    setTab('a');
     textA.focus();
+  }
+  $('clear').addEventListener('click', clearAll);
+
+  // New comparison: back to the empty start screen. Typed text (not from
+  // a file, or a file edited here) can't be opened again, so that asks
+  // first, in the page; opened files go without asking.
+  var confirmBox = $('new-confirm');
+  function hasTyped() {
+    return ['a', 'b'].some(function (side) {
+      return textOf(side) !== '' && (!files[side] || files[side].edited);
+    });
+  }
+  function closeConfirm() {
+    confirmBox.hidden = true;
+    var back = $('new-comparison');
+    (back.offsetParent ? back : moreButton).focus();
+  }
+  function newComparison() {
+    setMenu(false);
+    if (hasTyped()) {
+      confirmBox.hidden = false;
+      $('new-confirm-no').focus();
+      return;
+    }
+    confirmBox.hidden = true;
+    clearAll();
+  }
+  $('new-comparison').addEventListener('click', newComparison);
+  $('menu-new').addEventListener('click', newComparison);
+  $('new-confirm-yes').addEventListener('click', function () {
+    confirmBox.hidden = true;
+    clearAll();
+  });
+  $('new-confirm-no').addEventListener('click', closeConfirm);
+  confirmBox.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); }
+  });
+  // Alt+N on the results screen (by key position, so it works on a Mac).
+  doc.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyN') return;
+    if (app.getAttribute('data-screen') !== 'results' || !confirmBox.hidden) return;
+    e.preventDefault();
+    newComparison();
+  });
+
+  // The file names in the file bar: click or drop to replace one side,
+  // which compares again at once.
+  ['a', 'b'].forEach(function (side) {
+    var chipEl = $('chip-' + side);
+    chipEl.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('[data-replace]')) $('file-' + side).click();
+    });
+    chipEl.addEventListener('dragover', function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.add('drop-target');
+    });
+    chipEl.addEventListener('dragleave', function () {
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.remove('drop-target');
+    });
+    chipEl.addEventListener('drop', function (e) {
+      var b = chipEl.querySelector('.chip-file');
+      if (b) b.classList.remove('drop-target');
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFile(side, e.dataTransfer.files[0]);
+    });
   });
   textA.addEventListener('input', onEdit);
   textB.addEventListener('input', onEdit);

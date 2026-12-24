@@ -666,8 +666,52 @@ kbd {
   color: var(--text-muted);
 }
 
-.file-bar .button {
+#edit-texts {
   margin-left: auto;
+}
+
+/* The file name in the file bar: a button that replaces that side. */
+.chip-file {
+  min-height: 1.5rem;
+  padding: 0 0.25rem;
+  background: transparent;
+  color: inherit;
+  border: 1px dashed transparent;
+  border-radius: 0.25rem;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--text-muted);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.chip-file:hover,
+.chip-file.drop-target {
+  border-color: var(--text-muted);
+  text-decoration-color: currentColor;
+}
+
+/* Asking before typed text is cleared (never a browser dialog). */
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  flex-basis: 100%;
+  padding: 0.5rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+}
+
+.confirm p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.menu-item.phone-only {
+  display: none;
 }
 
 .results {
@@ -1415,6 +1459,14 @@ del {
     inset: 0.75rem 0.75rem 0.75rem 4rem;
   }
 
+  #new-comparison {
+    display: none;
+  }
+
+  .menu-item.phone-only {
+    display: flex;
+  }
+
   .options,
   .file-bar,
   .results-toolbar,
@@ -1464,6 +1516,7 @@ del {
   .button.small,
   .icon-button,
   .chip,
+  .chip-file,
   .menu-item,
   .segmented span,
   .reopen select,
