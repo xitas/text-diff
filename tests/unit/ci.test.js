@@ -38,6 +38,7 @@ test('unit tests on Node 22 and 24; browsers in parallel jobs', () => {
   assert.match(j.unit, /run: npm test\n/);
   assert.match(j.slow, /run: npm run test:slow\n/);
   assert.match(j.browser, /browser: \[chromium, firefox\]/);
+  assert.match(j.browser, /run: npm run test:browser:\$\{\{ matrix\.browser \}\}\n/);
   // The optional native canvas of pdfjs-dist is never needed.
   for (const name of ['unit', 'slow', 'browser']) assert.match(j[name], /run: npm ci --omit=optional\n/);
 });
