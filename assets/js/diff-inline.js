@@ -188,8 +188,21 @@
     return true;
   }
 
+  // Character by character over the whole line (the "characters" detail
+  // level), on grapheme clusters.
+  function chars(a, b, o, ctx) {
+    var ga = T.graphemes(a);
+    var gb = T.graphemes(b);
+    ctx.spend(ga.length + gb.length);
+    var dict = new Map();
+    var runs = C.align(C.intern(keysOf(ga, o), dict), C.intern(keysOf(gb, o), dict), ctx, 'minimal');
+    return markIgnored(tidy(partsFrom(ga, gb, runs)), o);
+  }
+
   // Word and character changes between two lines (with their endings).
-  function diff(a, b, options, ctx) {
+  // level: 'words' (default: words, and characters for short word edits)
+  // or 'chars' (characters throughout).
+  function diff(a, b, options, ctx, level) {
     var o = T.normalizeOptions(options);
     ctx = ctx || C.context(o);
     if (a === b) return a === '' ? [] : [{ type: 'equal', a: a, b: b }];
@@ -197,6 +210,7 @@
       ctx.approximate = true;
       return tidy([{ type: 'removed', a: a }, { type: 'added', b: b }].filter(function (p) { return (p.a || p.b) !== ''; }));
     }
+    if (level === 'chars') return chars(a, b, o, ctx);
     var aP = T.words(a);
     var bP = T.words(b);
     ctx.spend(aP.length + bP.length);

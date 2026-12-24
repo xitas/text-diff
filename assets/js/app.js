@@ -1,112 +1,321 @@
-/* App: the page UI only. Logic lives in the pure modules (Settings, Diff).
- * Text is always set with textContent, never as HTML.
- * The results list is temporary, for trying the engine by hand: one line
- * per result, marked +, − or a space. The real view comes later.
+/* App: the page UI only. Logic lives in the pure modules (Settings, Diff,
+ * Rows); DiffView draws the rows. Text is always set with textContent.
  * Exposes one global: App. */
 var App = (function (win) {
   'use strict';
 
   var doc = win.document;
+  var $ = function (id) { return doc.getElementById(id); };
   var theme = win.Theme.init(win);
-  var status = doc.getElementById('status');
-  var results = doc.getElementById('results-body');
-  var textA = doc.getElementById('text-a');
-  var textB = doc.getElementById('text-b');
-  var MAX_LINES = 5000;
 
-  function say(message) {
-    status.textContent = message;
+  // Above this many characters in both boxes together, only the Compare
+  // button compares (typing stays fast); below it, comparing follows typing.
+  var AUTO_LIMIT = 200000;
+  var AUTO_DELAY = 300;
+  var PHONE = '(max-width: 40rem)';
+
+  var textA = $('text-a');
+  var textB = $('text-b');
+  var boxes = { a: textA, b: textB };
+
+  // Texts over this size are kept in memory instead of the text box: a
+  // text box with tens of thousands of lines makes some browsers freeze.
+  var LARGE_LINES = 10000;
+  var LARGE_CHARS = 2000000;
+  var big = { a: null, b: null };
+  var status = $('status');
+  var summary = $('summary');
+  var announce = $('announce');
+  var position = $('position');
+  var prev = $('prev');
+  var next = $('next');
+  var diff = $('diff');
+  var empty = $('empty');
+  var viewNote = $('view-note');
+  var approxNote = $('approx-note');
+  var contextField = $('context-field');
+
+  var storage = null;
+  try { storage = win.localStorage; } catch (e) { storage = null; }
+  var settings = win.Settings.load(storage);
+  var phone = win.matchMedia ? win.matchMedia(PHONE) : null;
+
+  var result = null; // the last diff result
+  var compared = null; // the texts it was made from
+  var layout = null;
+  var expanded = new Set();
+  var current = -1;
+  var timer = 0;
+
+  var view = win.DiffView.create(diff, {
+    onFold: function (key, rowIndex) {
+      expanded.add(key);
+      redraw(rowIndex);
+      var row = view.rowElement(rowIndex);
+      if (row) row.focus();
+    },
+    onMove: function (rowIndex) {
+      var row = layout.rows[rowIndex];
+      if (row && row.change >= 0) setCurrent(row.change, false);
+    }
+  });
+
+  // ---------- Settings and controls ----------
+
+  function save() {
+    win.Settings.save(storage, settings);
   }
 
-  function note(message) {
-    var p = doc.createElement('p');
-    p.className = 'empty';
-    p.textContent = message;
-    return p;
-  }
-
-  function strip(line) {
-    return line.replace(/(\r\n|\r|\n)$/, '');
-  }
-
-  // One list line: sign, text, and an optional note in brackets.
-  function item(kind, sign, line, extra) {
-    var li = doc.createElement('li');
-    li.className = kind;
-    li.textContent = sign + ' ' + strip(line) + (extra ? '  (' + extra + ')' : '');
-    return li;
-  }
-
-  function render(result) {
-    var list = doc.createElement('ol');
-    list.className = 'result-list';
-    var count = 0;
-    var total = 0;
-    var add = function (li) {
-      total++;
-      if (count < MAX_LINES) { list.appendChild(li); count++; }
-    };
-    var moveTo = {};
-    result.moves.forEach(function (m) { moveTo[m.id] = m; });
-    result.ops.forEach(function (op) {
-      var i;
-      switch (op.type) {
-        case 'equal':
-          for (i = 0; i < op.b.length; i++) add(item('same', ' ', op.b[i]));
-          break;
-        case 'removed':
-          for (i = 0; i < op.a.length; i++) add(item(op.ignored ? 'same' : 'removed', '\u2212', op.a[i], op.ignored ? 'ignored' : ''));
-          break;
-        case 'added':
-          for (i = 0; i < op.b.length; i++) add(item(op.ignored ? 'same' : 'added', '+', op.b[i], op.ignored ? 'ignored' : ''));
-          break;
-        case 'changed':
-          add(item('removed', '\u2212', op.a[0], 'changed'));
-          add(item('added', '+', op.b[0], 'changed'));
-          break;
-        case 'move-from':
-          for (i = 0; i < op.a.length; i++) add(item('removed', '\u2212', op.a[i], 'moved to line ' + (moveTo[op.moveId].bStart + 1)));
-          break;
-        case 'move-to':
-          for (i = 0; i < op.b.length; i++) add(item('added', '+', op.b[i], 'moved from line ' + (moveTo[op.moveId].aStart + 1)));
-          break;
-        default:
-          break;
-      }
+  function syncControls() {
+    Array.prototype.forEach.call(doc.querySelectorAll('#options input, #toolbar input, #toolbar select'), function (input) {
+      var value = settings[input.name];
+      if (input.type === 'radio') input.checked = String(value) === input.value;
+      else if (input.type === 'checkbox') input.checked = value === true;
+      else if (input.tagName === 'SELECT') input.value = String(value);
     });
-    var nodes = [list];
-    if (total > count) nodes.push(note((total - count) + ' more lines not shown.'));
-    results.replaceChildren.apply(results, nodes);
+    contextField.hidden = settings.view !== 'changes';
   }
 
-  function summary(result) {
-    var s = result.stats;
-    var parts = [];
-    if (s.added) parts.push(s.added + ' added');
-    if (s.removed) parts.push(s.removed + ' removed');
-    if (s.changed) parts.push(s.changed + ' changed');
-    if (s.moves) parts.push(s.moves + (s.moves === 1 ? ' move' : ' moves'));
-    var text = parts.length ? parts.join(', ') + '.' : 'No differences.';
-    if (result.approximate) text += ' The texts are large or very different, so this result is approximate.';
-    return text;
+  function readControl(input) {
+    if (input.type === 'checkbox') return input.checked;
+    if (input.name === 'contextLines') return Number(input.value);
+    return input.value;
   }
+
+  function onSettingChange(e) {
+    var input = e.target;
+    if (!input.name || !(input.name in settings)) return;
+    if (input.type === 'radio' && !input.checked) return;
+    var changed = Object.assign({}, settings);
+    changed[input.name] = readControl(input);
+    var next = win.Settings.clean(changed);
+    var engineChanged = ['ignoreWhitespace', 'ignoreCase', 'ignoreBlankLines', 'normalizeLineEndings', 'normalizeUnicode']
+      .some(function (k) { return next[k] !== settings[k]; });
+    settings = next;
+    save();
+    syncControls();
+    if (engineChanged) {
+      if (result || canAuto()) compare();
+    } else if (result) {
+      expanded = new Set();
+      redraw();
+    }
+  }
+
+  // ---------- Comparing ----------
+
+  function canAuto() {
+    return textOf('a').length + textOf('b').length <= AUTO_LIMIT;
+  }
+
+  function effectiveView() {
+    return settings.view === 'split' && phone && phone.matches ? 'inline' : settings.view;
+  }
+
+  function compare() {
+    win.clearTimeout(timer);
+    timer = 0;
+    var a = textOf('a');
+    var b = textOf('b');
+    if (!a && !b) { reset(); return; }
+    result = win.Diff.compare(a, b, win.Settings.diffOptions(settings));
+    compared = { a: a, b: b };
+    expanded = new Set();
+    current = -1;
+    redraw();
+    var sum = win.Rows.summary(result, a, b).text;
+    summary.textContent = sum;
+    status.textContent = '';
+  }
+
+  // Lays out and draws the current result. keepRow keeps that row in place.
+  function redraw(keepRow) {
+    if (!result) return;
+    var mode = effectiveView();
+    layout = win.Rows.layout(result, mode, { context: settings.contextLines, expanded: expanded });
+    empty.hidden = true;
+    diff.hidden = false;
+    approxNote.hidden = !result.approximate;
+    viewNote.hidden = mode === settings.view;
+    viewNote.textContent = mode === settings.view ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
+    view.show(layout, result, settings.detail, mode, keepRow);
+    if (current >= layout.changes.length) current = -1;
+    view.setCurrent(-1);
+    if (current >= 0) view.setCurrent(current);
+    updateNav();
+  }
+
+  function reset() {
+    result = null;
+    layout = null;
+    current = -1;
+    view.clear();
+    diff.hidden = true;
+    empty.hidden = false;
+    empty.textContent = 'Results will appear here.';
+    approxNote.hidden = true;
+    viewNote.hidden = true;
+    summary.textContent = '';
+    updateNav();
+  }
+
+  function onType() {
+    win.clearTimeout(timer);
+    if (canAuto()) {
+      status.textContent = '';
+      timer = win.setTimeout(compare, AUTO_DELAY);
+    } else {
+      status.textContent = 'These texts are large, so the result updates when you press Compare.';
+    }
+  }
+
+  // ---------- Large texts ----------
+
+  function isLarge(text) {
+    if (text.length > LARGE_CHARS) return true;
+    var lines = 0;
+    for (var i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) {
+      if (++lines > LARGE_LINES) return true;
+    }
+    return false;
+  }
+
+  function textOf(side) {
+    return big[side] !== null ? big[side] : boxes[side].value;
+  }
+
+  function sizeText(text) {
+    var lines = text ? text.split('\n').length - (/\n$/.test(text) ? 1 : 0) : 0;
+    var mb = text.length / 1e6;
+    return 'Large text: ' + lines.toLocaleString('en') + ' lines, ' + (mb >= 1 ? mb.toFixed(1) + ' million' : Math.round(text.length / 1000) + ' thousand') + ' characters';
+  }
+
+  // Puts a text on one side: in the text box, or in memory if it is large.
+  function setText(side, text, forceBox) {
+    var card = $('big-' + side);
+    if (!forceBox && isLarge(text)) {
+      big[side] = text;
+      boxes[side].value = '';
+      boxes[side].hidden = true;
+      card.hidden = false;
+      card.querySelector('.big-text-size').textContent = sizeText(text);
+    } else {
+      big[side] = null;
+      boxes[side].value = text;
+      boxes[side].hidden = false;
+      card.hidden = true;
+    }
+  }
+
+  // A paste that would make a text large goes to memory, not the box.
+  function onPaste(e) {
+    var box = e.target;
+    var side = box === textA ? 'a' : 'b';
+    var pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    var next = box.value.slice(0, box.selectionStart) + pasted + box.value.slice(box.selectionEnd);
+    if (!isLarge(next)) return;
+    e.preventDefault();
+    setText(side, next);
+    $('big-' + side).querySelector('button').focus();
+    onType();
+  }
+
+  // ---------- Navigation ----------
+
+  function updateNav() {
+    var total = layout ? layout.changes.length : 0;
+    prev.disabled = total === 0 || current <= 0;
+    next.disabled = total === 0 || current >= total - 1;
+    position.textContent = total === 0 ? '' : current < 0 ? total + (total === 1 ? ' change' : ' changes') : 'Change ' + (current + 1) + ' of ' + total;
+  }
+
+  function setCurrent(index, scroll) {
+    if (!layout || index < 0 || index >= layout.changes.length) return;
+    current = index;
+    view.setCurrent(index, scroll !== false);
+    updateNav();
+    announce.textContent = 'Change ' + (index + 1) + ' of ' + layout.changes.length;
+  }
+
+  function step(delta) {
+    if (!layout || !layout.changes.length) return;
+    var target = current < 0 ? (delta > 0 ? 0 : layout.changes.length - 1) : current + delta;
+    setCurrent(Math.max(0, Math.min(layout.changes.length - 1, target)));
+  }
+
+  // ---------- Wiring ----------
 
   Array.prototype.forEach.call(doc.querySelectorAll('[data-open-file]'), function (button) {
     button.addEventListener('click', function () {
-      say('Opening files will come in a later version.');
+      status.textContent = 'Opening files will come in a later version.';
     });
   });
 
-  doc.getElementById('compare').addEventListener('click', function () {
-    if (!win.Diff.ready) {
-      results.replaceChildren(note('Comparing isn\u2019t available yet.'));
-      return;
-    }
-    var result = win.Diff.compare(textA.value, textB.value);
-    if (!result.ops.length) results.replaceChildren(note('Both texts are empty.'));
-    else render(result);
-    say(summary(result));
+  $('compare').addEventListener('click', compare);
+  $('swap').addEventListener('click', function () {
+    var a = textOf('a');
+    setText('a', textOf('b'));
+    setText('b', a);
+    if (result || canAuto()) compare();
+  });
+  $('clear').addEventListener('click', function () {
+    setText('a', '');
+    setText('b', '');
+    win.clearTimeout(timer);
+    status.textContent = '';
+    reset();
+    textA.focus();
+  });
+  textA.addEventListener('input', onType);
+  textB.addEventListener('input', onType);
+  textA.addEventListener('paste', onPaste);
+  textB.addEventListener('paste', onPaste);
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-big-edit]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-big-edit');
+      setText(side, textOf(side), true);
+      boxes[side].focus();
+    });
+  });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-big-remove]'), function (button) {
+    button.addEventListener('click', function () {
+      var side = button.getAttribute('data-big-remove');
+      setText(side, '');
+      boxes[side].focus();
+      onType();
+    });
+  });
+  $('options').addEventListener('change', onSettingChange);
+  $('toolbar').addEventListener('change', onSettingChange);
+  prev.addEventListener('click', function () { step(-1); });
+  next.addEventListener('click', function () { step(1); });
+
+  // Alt+Up and Alt+Down move between changes, except while editing text.
+  doc.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    var t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+    if (!layout || !layout.changes.length) return;
+    e.preventDefault();
+    step(e.key === 'ArrowUp' ? -1 : 1);
   });
 
-  return { theme: theme };
+  if (phone) {
+    var onPhone = function () { if (result) redraw(); };
+    if (phone.addEventListener) phone.addEventListener('change', onPhone);
+    else if (phone.addListener) phone.addListener(onPhone);
+  }
+
+  syncControls();
+  updateNav();
+
+  return {
+    theme: theme,
+    compare: compare,
+    // Puts a text on one side (large texts are kept out of the text box).
+    setText: function (side, text) { setText(side, String(text)); onType(); },
+    state: function () {
+      return { result: result, layout: layout, current: current, settings: settings, view: view, compared: compared };
+    }
+  };
 }(window));

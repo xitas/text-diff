@@ -40,6 +40,14 @@
           <button type="button" class="button" data-open-file="a" aria-label="Open file for the original text">Open file</button>
         </div>
         <textarea id="text-a" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the original text"></textarea>
+        <div class="big-text" id="big-a" role="group" aria-label="Original text" hidden>
+          <p class="big-text-size"></p>
+          <p class="note">Kept out of the text box so the page stays fast.</p>
+          <div class="big-text-actions">
+            <button type="button" class="button" data-big-edit="a">Edit in the box (may be slow)</button>
+            <button type="button" class="button" data-big-remove="a">Remove</button>
+          </div>
+        </div>
       </div>
       <div class="panel">
         <div class="panel-head">
@@ -47,19 +55,84 @@
           <button type="button" class="button" data-open-file="b" aria-label="Open file for the changed text">Open file</button>
         </div>
         <textarea id="text-b" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste or type the changed text"></textarea>
+        <div class="big-text" id="big-b" role="group" aria-label="Changed text" hidden>
+          <p class="big-text-size"></p>
+          <p class="note">Kept out of the text box so the page stays fast.</p>
+          <div class="big-text-actions">
+            <button type="button" class="button" data-big-edit="b">Edit in the box (may be slow)</button>
+            <button type="button" class="button" data-big-remove="b">Remove</button>
+          </div>
+        </div>
       </div>
     </section>
 
     <div class="actions">
       <button type="button" id="compare" class="button button-primary">Compare</button>
+      <button type="button" id="swap" class="button">Swap sides</button>
+      <button type="button" id="clear" class="button">Clear both</button>
       <p id="status" class="status" role="status"></p>
     </div>
 
-    <section id="results" class="results panel" aria-labelledby="results-title">
-      <h2 id="results-title">Results</h2>
-      <div id="results-body" class="results-body">
-        <p class="empty">Results will appear here.</p>
+    <details id="options" class="options panel">
+      <summary>Options</summary>
+      <div class="options-body">
+        <fieldset class="option-group">
+          <legend>Whitespace</legend>
+          <label class="check"><input type="radio" name="ignoreWhitespace" value="none"> Compare all whitespace</label>
+          <label class="check"><input type="radio" name="ignoreWhitespace" value="all"> Ignore all whitespace</label>
+          <label class="check"><input type="radio" name="ignoreWhitespace" value="trailing"> Ignore whitespace at line ends</label>
+          <label class="check"><input type="radio" name="ignoreWhitespace" value="amount"> Ignore changes in the amount of whitespace</label>
+        </fieldset>
+        <fieldset class="option-group">
+          <legend>Also ignore</legend>
+          <label class="check"><input type="checkbox" name="ignoreCase"> Upper and lower case</label>
+          <label class="check"><input type="checkbox" name="ignoreBlankLines"> Blank lines</label>
+        </fieldset>
+        <fieldset class="option-group">
+          <legend>Treat as the same</legend>
+          <label class="check"><input type="checkbox" name="normalizeLineEndings"> Windows (\r\n) and Unix (\n) line endings</label>
+          <label class="check"><input type="checkbox" name="normalizeUnicode"> Letters typed in different Unicode forms (NFC)</label>
+        </fieldset>
       </div>
+    </details>
+
+    <section id="results" class="results panel" aria-labelledby="results-title">
+      <div class="results-head">
+        <h2 id="results-title">Results</h2>
+        <p id="summary" class="summary" role="status"></p>
+      </div>
+      <div class="toolbar" id="toolbar">
+        <fieldset class="segmented">
+          <legend>View</legend>
+          <label><input type="radio" name="view" value="split"><span>Side by side</span></label>
+          <label><input type="radio" name="view" value="inline"><span>Inline</span></label>
+          <label><input type="radio" name="view" value="changes"><span>Changes only</span></label>
+        </fieldset>
+        <fieldset class="segmented">
+          <legend>Detail</legend>
+          <label><input type="radio" name="detail" value="lines"><span>Lines</span></label>
+          <label><input type="radio" name="detail" value="words"><span>Words</span></label>
+          <label><input type="radio" name="detail" value="chars"><span>Characters</span></label>
+        </fieldset>
+        <label class="context" id="context-field">Context lines
+          <select name="contextLines" id="context">
+            <option value="0">0</option>
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </label>
+        <div class="nav" role="group" aria-label="Changes">
+          <button type="button" id="prev" class="button" aria-keyshortcuts="Alt+ArrowUp">Previous change</button>
+          <span id="position" class="position"></span>
+          <button type="button" id="next" class="button" aria-keyshortcuts="Alt+ArrowDown">Next change</button>
+        </div>
+      </div>
+      <p id="view-note" class="note" hidden></p>
+      <p id="approx-note" class="note" hidden>This comparison is approximate because the texts are very different.</p>
+      <p id="empty" class="empty">Results will appear here.</p>
+      <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
+      <p id="announce" class="sr-only" aria-live="polite"></p>
     </section>
   </main>
 
@@ -74,6 +147,8 @@
 <script src="assets/js/diff-inline.js"></script>
 <script src="assets/js/diff-moves.js"></script>
 <script src="assets/js/diff.js"></script>
+<script src="assets/js/rows.js"></script>
+<script src="assets/js/view.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

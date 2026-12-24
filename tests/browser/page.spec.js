@@ -2,7 +2,7 @@
 // The page over the local server: layout, keyboard, screen-reader names,
 // themes and contrast as actually rendered.
 const { test, expect } = require('@playwright/test');
-const { settled, watch, withKit, waitForStored } = require('./helpers.js');
+const { settled, watch, withKit, waitForStored, compareSample, choose } = require('./helpers.js');
 
 test('the skeleton is labelled and its placeholders answer', async ({ page }) => {
   const seen = watch(page);
@@ -17,24 +17,14 @@ test('the skeleton is labelled and its placeholders answer', async ({ page }) =>
   await expect(page.getByRole('region', { name: 'Results' })).toContainText('Results will appear here.');
 
   await page.getByRole('button', { name: 'Open file for the original text' }).click();
-  await expect(page.getByRole('status')).toHaveText('Opening files will come in a later version.');
+  await expect(page.locator('#status')).toHaveText('Opening files will come in a later version.');
 
-  // The temporary results list: one line per result, with +, − or a space.
   // Typed text is never parsed as HTML.
-  await a.fill('same line\nthe quick brown fox\n<img src=x onerror="window.pwned=1">\nend');
-  await b.fill('same line\nthe quick red fox\nend\nnew line');
-  await page.getByRole('button', { name: 'Compare' }).click();
-  const lines = page.locator('.result-list li');
-  await expect(lines).toHaveText([
-    '  same line',
-    '\u2212 the quick brown fox  (changed)',
-    '+ the quick red fox  (changed)',
-    '\u2212 <img src=x onerror="window.pwned=1">',
-    '  end',
-    '+ new line',
-  ]);
-  await expect(page.getByRole('status')).toHaveText('1 added, 1 removed, 1 changed.');
-  await expect(page.locator('#results-body img')).toHaveCount(0);
+  await compareSample(page, 'same line\nthe quick brown fox\n<img src=x onerror="window.pwned=1">\nend\n',
+    'same line\nthe quick red fox\nend\nnew line\n');
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed \u00b7 1 changed');
+  await expect(page.locator('#diff')).toContainText('<img src=x onerror="window.pwned=1">');
+  await expect(page.locator('#diff img')).toHaveCount(0);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
   expect(seen.errors).toEqual([]);
 });
@@ -83,7 +73,8 @@ for (const [name, width, height] of [['desktop', 1280, 800], ['phone', 390, 844]
       expect(Math.abs(a.x - b.x)).toBeLessThan(2);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    for (const box of await page.locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
+    const visible = (els) => els.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().toJSON());
+    for (const box of await page.locator('button').evaluateAll(visible)) {
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
   });
@@ -125,7 +116,10 @@ for (const theme of ['dark', 'light']) {
     await page.addInitScript((t) => localStorage.setItem('text-diff.theme', t), theme);
     await page.goto('./');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await page.getByRole('button', { name: 'Compare' }).click();
+    await compareSample(page);
+    for (const view of ['split', 'changes']) {
+    await choose(page, 'view', view);
+    await page.getByRole('button', { name: 'Next change' }).click();
     await page.mouse.move(0, 0);
     await settled(page);
     const problems = await withKit(page, (k) => {
@@ -141,7 +135,7 @@ for (const theme of ['dark', 'light']) {
         const c = k.ratio(k.parse(s.color), k.bgOf(el));
         if (c < (large ? 3 : 4.5)) out.push(`text ${el.tagName}.${el.className}: ${c.toFixed(2)}`);
       }
-      for (const el of document.querySelectorAll('.button, textarea, .theme-switch')) {
+      for (const el of document.querySelectorAll('.button:not(:disabled), textarea, .theme-switch, .segmented span, .move-link, .context select')) {
         const s = getComputedStyle(el);
         const outside = k.bgOf(el.parentElement);
         const edge = Math.max(k.ratio(k.parse(s.borderTopColor), outside), k.ratio(k.bgOf(el), outside));
@@ -151,10 +145,22 @@ for (const theme of ['dark', 'light']) {
         const c = k.ratio(k.parse(getComputedStyle(svg).color), k.bgOf(svg));
         if (c < 3) out.push(`icon: ${c.toFixed(2)}`);
       }
+      // Marks: the moved-block bar and the current-change outline.
+      for (const el of document.querySelectorAll('#diff .moved')) {
+        const bar = k.parse(getComputedStyle(el).boxShadow.match(/rgba?\([^)]+\)/)[0]);
+        const c = k.ratio(bar, k.bgOf(el.parentElement));
+        if (c < 3) out.push(`moved bar: ${c.toFixed(2)}`);
+      }
+      const box = document.querySelector('.current-box');
+      if (box && !box.hidden) {
+        const c = k.ratio(k.parse(getComputedStyle(box).borderTopColor), k.bgOf(document.getElementById('diff')));
+        if (c < 3) out.push(`current outline: ${c.toFixed(2)}`);
+      }
       if (texts < 8) out.push(`only ${texts} text elements found`);
       return out;
     });
-    expect(problems).toEqual([]);
+    expect(problems, view).toEqual([]);
+    }
   });
 }
 

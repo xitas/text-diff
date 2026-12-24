@@ -26,10 +26,14 @@ for (const [way, url] of WAYS) {
       await page.getByRole('button', { name: 'Light theme' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       await page.getByRole('button', { name: 'Compare' }).click();
-      await expect(page.getByRole('status')).toHaveText('No differences.');
-      await expect(page.locator('#results-body')).toHaveText('Both texts are empty.');
-      const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '');
-      expect(seen.requests.filter((r) => !r.startsWith(local))).toEqual([]);
+      await expect(page.locator('#empty')).toHaveText('Results will appear here.');
+      await page.locator('#text-a').fill('one\n');
+      await page.locator('#text-b').fill('two\n');
+      await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+      // File URLs compare without case: Windows drive letters vary (E: / e:).
+      const local = way === 'server' ? baseURL : FILE_URL.replace(/index\.html$/, '').toLowerCase();
+      const norm = (r) => (way === 'server' ? r : r.toLowerCase());
+      expect(seen.requests.filter((r) => !norm(r).startsWith(local))).toEqual([]);
       // Firefox reports no request events for file: loads.
       if (way === 'server') expect(seen.requests.length).toBeGreaterThanOrEqual(6);
       expect(seen.errors).toEqual([]);

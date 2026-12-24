@@ -14,14 +14,21 @@
   var KEY = 'text-diff.settings';
   var MAX_STORED_LENGTH = 10000;
 
-  // name -> { type, default, and either values (enum) or min/max (integer) }
+  // name -> { type, default, and values for a choice }. A choice's values
+  // may be strings or numbers; the value must be one of them exactly.
   var SCHEMA = {
-    granularity: { type: 'enum', values: ['word', 'char', 'line'], default: 'word' },
-    view: { type: 'enum', values: ['split', 'unified'], default: 'split' },
+    // What counts as a change (passed to the diff engine).
+    ignoreWhitespace: { type: 'choice', values: ['none', 'all', 'trailing', 'amount'], default: 'none' },
     ignoreCase: { type: 'boolean', default: false },
-    ignoreWhitespace: { type: 'boolean', default: false },
-    contextLines: { type: 'integer', min: 0, max: 20, default: 3 }
+    ignoreBlankLines: { type: 'boolean', default: false },
+    normalizeLineEndings: { type: 'boolean', default: true },
+    normalizeUnicode: { type: 'boolean', default: true },
+    // How the result is shown.
+    view: { type: 'choice', values: ['split', 'inline', 'changes'], default: 'split' },
+    detail: { type: 'choice', values: ['lines', 'words', 'chars'], default: 'words' },
+    contextLines: { type: 'choice', values: [0, 3, 5, 10], default: 3 }
   };
+  var DIFF_OPTIONS = ['ignoreWhitespace', 'ignoreCase', 'ignoreBlankLines', 'normalizeLineEndings', 'normalizeUnicode'];
   var NAMES = Object.keys(SCHEMA);
 
   function isValid(name, value) {
@@ -29,10 +36,8 @@
     if (!rule) return false;
     switch (rule.type) {
       case 'boolean': return value === true || value === false;
-      case 'enum': return typeof value === 'string' && rule.values.indexOf(value) !== -1;
-      case 'integer':
-        return typeof value === 'number' && Math.floor(value) === value &&
-          value >= rule.min && value <= rule.max;
+      case 'choice':
+        return (typeof value === 'string' || typeof value === 'number') && rule.values.indexOf(value) !== -1;
       default: return false;
     }
   }
@@ -53,7 +58,7 @@
       var value;
       try { value = input[name]; } catch (e) { continue; }
       // + 0 turns -0 into 0, so a value reads back as it was saved.
-      if (isValid(name, value)) out[name] = SCHEMA[name].type === 'integer' ? value + 0 : value;
+      if (isValid(name, value)) out[name] = typeof value === 'number' ? value + 0 : value;
     }
     return out;
   }
@@ -81,8 +86,17 @@
     }
   }
 
+  // The engine's options from a settings object.
+  function diffOptions(settings) {
+    var s = clean(settings);
+    var out = {};
+    for (var i = 0; i < DIFF_OPTIONS.length; i++) out[DIFF_OPTIONS[i]] = s[DIFF_OPTIONS[i]];
+    return out;
+  }
+
   return {
     KEY: KEY,
+    diffOptions: diffOptions,
     SCHEMA: SCHEMA,
     defaults: defaults,
     isValid: isValid,

@@ -17,8 +17,9 @@ function rng(seed) {
 }
 
 const NAMES = Object.keys(Settings.SCHEMA).concat(['__proto__', 'constructor', 'theme', '', 'toString']);
-const ODD = [null, undefined, NaN, Infinity, -Infinity, -0, 0, 1, 2.5, -1, 21, 1e300, '', 'word', 'char', 'line',
-  'split', 'unified', 'WORD', ' word', true, false, 'true', [], {}, ['word'], { valueOf: () => 3 }, 3n];
+const ODD = [null, undefined, NaN, Infinity, -Infinity, -0, 0, 1, 2.5, -1, 3, 5, 10, 21, 1e300, '', '3', 'none', 'all',
+  'trailing', 'amount', 'split', 'inline', 'changes', 'unified', 'lines', 'words', 'chars', 'WORDS', ' words', true, false,
+  'true', [], {}, ['words'], { valueOf: () => 3 }, 3n];
 
 function value(r, depth) {
   const k = Math.floor(r() * 8);

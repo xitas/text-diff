@@ -38,12 +38,19 @@ const TEXT = [
   ['primary-text', 'primary-bg'], ['primary-text', 'primary-hover'],
   ['selected-text', 'selected-bg'],
   ['added-text', 'added-bg'], ['removed-text', 'removed-bg'],
+  // Diff rows: text and signs on line and word highlights, line numbers.
+  ['text', 'added-bg'], ['text', 'removed-bg'], ['text', 'added-word-bg'], ['text', 'removed-word-bg'],
+  ['added-text', 'panel'], ['removed-text', 'panel'],
+  ['gutter-text', 'panel'], ['gutter-text', 'added-bg'], ['gutter-text', 'removed-bg'], ['gutter-text', 'filler-bg'],
+  ['text', 'fold-bg'], ['text', 'filler-bg'],
 ];
 // Controls, focus rings and icons against what they sit on.
 const CONTROLS = [
   ['control-border', 'bg'], ['control-border', 'panel'],
   ['focus', 'bg'], ['focus', 'panel'],
   ['primary-bg', 'bg'], ['selected-bg', 'panel'],
+  // Moved-block border, and the current-change outline over any row.
+  ['move-border', 'panel'], ['focus', 'added-bg'], ['focus', 'removed-bg'], ['focus', 'fold-bg'],
 ];
 
 for (const [name, vars] of Object.entries(themes)) {

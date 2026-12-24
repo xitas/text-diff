@@ -50,7 +50,8 @@ test('scripts are plain, local and loaded in order', () => {
   for (const attrs of srcs) assert.ok(!/type=|async|defer/.test(attrs), attrs);
   const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
   assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
-    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/app.js']);
+    'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/rows.js', 'assets/js/view.js',
+    'assets/js/app.js']);
 });
 
 test('every referenced path is relative, local and exists with the exact case', () => {
@@ -137,7 +138,7 @@ test('the inline no-flash script agrees with Theme for every case', () => {
 test('pure scripts each expose one global, touch no DOM, and work loaded in page order', () => {
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
   const files = [['settings.js', 'Settings'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
-    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff']];
+    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['rows.js', 'Rows']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});
   const seen = [];
