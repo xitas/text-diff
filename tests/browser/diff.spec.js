@@ -1,0 +1,226 @@
+'use strict';
+// The results interface in a real page: views, detail levels, moves, folds,
+// navigation, the summary, the phone layout and the options panel.
+const { test, expect } = require('@playwright/test');
+const { compareSample, watch, waitForStored } = require('./helpers.js');
+
+const rows = (page) => page.locator('#diff .row');
+const pickView = (page, v) => page.locator(`input[name=view][value=${v}]`).check({ force: true });
+const pickDetail = (page, v) => page.locator(`input[name=detail][value=${v}]`).check({ force: true });
+
+test('three views of the same result, with the summary', async ({ page }) => {
+  const seen = watch(page);
+  await page.goto('./');
+  await compareSample(page);
+  await expect(page.locator('#summary')).toHaveText('2 added \u00b7 1 removed \u00b7 2 changed \u00b7 1 moved');
+
+  // Side by side: two columns, filler cells, the changed pair on one row.
+  await expect(page.locator('input[name=view][value=split]')).toBeChecked();
+  const pair = rows(page).filter({ hasText: 'I recieve the mail' });
+  await expect(pair.locator('.cell-left')).toContainText('I recieve the mail');
+  await expect(pair.locator('.cell-right')).toContainText('I receive the post');
+  await expect(page.locator('#diff .filler').first()).toBeVisible();
+  const box = await pair.boundingBox();
+  const left = await pair.locator('.cell-left').boundingBox();
+  const right = await pair.locator('.cell-right').boundingBox();
+  expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+  expect(left.width).toBeCloseTo(right.width, 0);
+  expect(box.width).toBeGreaterThan(left.width * 1.9);
+
+  // Inline: removed lines above added lines, both numbers on unchanged ones.
+  await pickView(page, 'inline');
+  const texts = await rows(page).locator('.text').allTextContents();
+  expect(texts.indexOf('old line')).toBeLessThan(texts.indexOf('new line one'));
+  const same = rows(page).filter({ hasText: 'unchanged line number 1' }).first();
+  await expect(same.locator('.num')).toHaveText(['7', '2']);
+
+  // Changes only: folds with their count; clicking one opens it.
+  await pickView(page, 'changes');
+  const folds = page.locator('#diff .fold');
+  await expect(folds.first()).toHaveText(/^\u22ef \d+ unchanged lines$/);
+  const before = await rows(page).count();
+  const count = Number((await folds.first().textContent()).match(/\d+/)[0]);
+  await folds.first().click();
+  await expect(rows(page)).toHaveCount(before - 1 + count);
+
+  // Context lines setting changes the folds.
+  await page.locator('#context').selectOption('0');
+  await expect(rows(page).filter({ hasText: 'unchanged line number 1' })).toHaveCount(0);
+  await page.locator('#context').selectOption('10');
+  expect(await rows(page).count()).toBeGreaterThan(before);
+  expect(seen.errors).toEqual([]);
+});
+
+test('detail levels: whole lines, words or characters', async ({ page }) => {
+  await page.goto('./');
+  await compareSample(page);
+  const pair = rows(page).filter({ hasText: 'I recieve the mail' });
+  await expect(pair.locator('del.word')).toHaveText(['i', 'mail']);
+  await expect(pair.locator('ins.word')).toHaveText(['i', 'post']);
+  // Struck through and underlined, not only colored.
+  expect(await pair.locator('del.word').first().evaluate((e) => getComputedStyle(e).textDecorationLine)).toContain('line-through');
+  expect(await pair.locator('ins.word').first().evaluate((e) => getComputedStyle(e).textDecorationLine)).toContain('underline');
+  await pickDetail(page, 'lines');
+  await expect(pair.locator('del, ins')).toHaveCount(0);
+  await expect(pair.locator('.sign')).toHaveText(['\u2212', '+']);
+  await pickDetail(page, 'chars');
+  const chars = await pair.locator('ins.word').allTextContents();
+  expect(chars.join('').length).toBeLessThan('ipost'.length + 2);
+  expect(chars.length).toBeGreaterThan(0);
+});
+
+test('moved blocks are marked at both places and link to each other', async ({ page }) => {
+  await page.goto('./');
+  await compareSample(page);
+  for (const view of ['split', 'inline']) {
+    await pickView(page, view);
+    const away = page.getByRole('button', { name: /Moved to line \d+/ });
+    await expect(away).toHaveText('\u2195 Moved to line 36');
+    await away.click();
+    const here = page.getByRole('button', { name: 'Moved from line 2' });
+    await expect(here).toBeFocused();
+    await expect(here).toBeInViewport();
+    await here.click();
+    await expect(away).toBeFocused();
+    // A gray bar and the ↕ sign, not a new color.
+    const moved = page.locator('#diff .moved').first();
+    expect(await moved.evaluate((e) => getComputedStyle(e).boxShadow)).toMatch(/inset/);
+    await expect(moved.locator('.sign')).toHaveText('\u2195');
+  }
+});
+
+test('navigation: buttons, Alt+arrows, the outline and announcements', async ({ page }) => {
+  await page.goto('./');
+  await compareSample(page);
+  const pos = page.locator('#position');
+  await expect(pos).toHaveText('3 changes');
+  await expect(page.getByRole('button', { name: 'Previous change' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next change' }).click();
+  await expect(pos).toHaveText('Change 1 of 3');
+  await expect(page.locator('#announce')).toHaveText('Change 1 of 3');
+  const outline = page.locator('.current-box');
+  await expect(outline).toBeVisible();
+  await page.locator('#diff').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(pos).toHaveText('Change 2 of 3');
+  // The outline surrounds the current change's rows.
+  const first = rows(page).filter({ hasText: 'I recieve the mail' });
+  const ob = await outline.boundingBox();
+  const fb = await first.boundingBox();
+  expect(Math.abs(ob.y - fb.y)).toBeLessThan(2);
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(pos).toHaveText('Change 3 of 3');
+  await expect(page.getByRole('button', { name: 'Next change' })).toBeDisabled();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(pos).toHaveText('Change 2 of 3');
+  // Typing in a text box keeps Alt+arrows for the text box.
+  await page.locator('#text-a').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(pos).toHaveText('Change 2 of 3');
+});
+
+test('screen readers: each line has a hidden label, the summary is a status', async ({ page }) => {
+  await page.goto('./');
+  await compareSample(page);
+  await pickView(page, 'inline');
+  await expect(page.locator('#summary')).toHaveAttribute('role', 'status');
+  const labels = await rows(page).locator('.sr-only').allTextContents();
+  expect(labels).toContain('Added, line 18. ');
+  expect(labels).toContain('Changed, old, line 22. ');
+  expect(labels).toContain('Moved away, line 2. ');
+  await expect(page.locator('#diff')).toHaveAttribute('aria-rowcount', /\d+/);
+});
+
+test('identical texts, and texts identical except for ignored differences', async ({ page }) => {
+  await page.goto('./');
+  await compareSample(page, 'a\nb\n', 'a\nb\n');
+  await expect(page.locator('#summary')).toHaveText('The texts are identical');
+  await expect(page.locator('#position')).toHaveText('');
+  await page.locator('#options summary').click();
+  await page.getByLabel('Upper and lower case').check();
+  await compareSample(page, 'Hello\n', 'hello\n');
+  await expect(page.locator('#summary')).toHaveText('The texts are identical except for ignored differences');
+});
+
+test('on a phone, side by side shows inline with a note, and nothing scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  await compareSample(page);
+  await expect(page.locator('input[name=view][value=split]')).toBeChecked();
+  await expect(page.locator('#view-note')).toHaveText('Side by side needs a wider screen, so the inline view is shown.');
+  await expect(page.locator('#diff .split-row')).toHaveCount(0);
+  await expect(page.locator('#diff .line-row').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.locator('#diff').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  // The long line wraps.
+  const long = rows(page).filter({ hasText: 'This long paragraph' }).first();
+  expect((await long.boundingBox()).height).toBeGreaterThan(60);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.locator('#view-note')).toBeHidden();
+  await expect(page.locator('#diff .split-row').first()).toBeVisible();
+});
+
+test('options panel: folded, remembered, and applied', async ({ page }) => {
+  await page.goto('./');
+  const options = page.locator('#options');
+  await expect(options).not.toHaveAttribute('open', '');
+  await expect(page.getByLabel('Upper and lower case')).toBeHidden();
+  await options.locator('summary').click();
+  await expect(page.getByLabel('Compare all whitespace')).toBeChecked();
+  await expect(page.getByLabel('Windows (\\r\\n) and Unix (\\n) line endings')).toBeChecked();
+  await expect(page.getByLabel('Letters typed in different Unicode forms (NFC)')).toBeChecked();
+  await compareSample(page, 'a  b\nX\n', 'a b\nx\n');
+  await expect(page.locator('#summary')).toHaveText('2 changed');
+  await page.getByLabel('Ignore changes in the amount of whitespace').check();
+  await expect(page.locator('#summary')).toHaveText('1 changed');
+  await page.getByLabel('Upper and lower case').check();
+  await expect(page.locator('#summary')).toHaveText('The texts are identical except for ignored differences');
+  await pickView(page, 'changes');
+  await waitForStored(page, 'text-diff.settings',
+    JSON.stringify({ ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: false, normalizeLineEndings: true,
+      normalizeUnicode: true, view: 'changes', detail: 'words', contextLines: 3 }));
+  await page.reload();
+  await page.locator('#options summary').click();
+  await expect(page.getByLabel('Upper and lower case')).toBeChecked();
+  await expect(page.getByLabel('Ignore changes in the amount of whitespace')).toBeChecked();
+  await expect(page.locator('input[name=view][value=changes]')).toBeChecked();
+});
+
+test('comparing while typing, the size limit, swap and clear', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#text-a').fill('one\ntwo\n');
+  await page.locator('#text-b').fill('one\nthree\n');
+  // No button press: the result follows typing.
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+  await page.getByRole('button', { name: 'Swap sides' }).click();
+  await expect(page.locator('#text-a')).toHaveValue('one\nthree\n');
+  await expect(rows(page).filter({ hasText: 'three' }).locator('.cell-left')).toContainText('three');
+  // Large texts wait for the button.
+  const big = 'line of text\n'.repeat(16000);
+  await page.locator('#text-a').evaluate((el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, big);
+  await expect(page.locator('#status')).toHaveText('These texts are large, so the result updates when you press Compare.');
+  await page.getByRole('button', { name: 'Compare' }).click();
+  await expect(page.locator('#summary')).toContainText('removed');
+  await page.getByRole('button', { name: 'Clear both' }).click();
+  await expect(page.locator('#text-a')).toHaveValue('');
+  await expect(page.locator('#text-b')).toHaveValue('');
+  await expect(page.locator('#text-a')).toBeFocused();
+  await expect(page.locator('#empty')).toHaveText('Results will appear here.');
+  await expect(page.locator('#summary')).toHaveText('');
+});
+
+test('the approximate note', async ({ page }) => {
+  await page.goto('./');
+  // Very different texts that share trivial lines exhaust the budget.
+  const make = (tag) => Array.from({ length: 10000 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
+  await page.evaluate(([a, b]) => {
+    document.getElementById('text-a').value = a;
+    document.getElementById('text-b').value = b;
+  }, [make('left'), make('right')]);
+  await page.getByRole('button', { name: 'Compare' }).click();
+  await expect(page.locator('#approx-note')).toHaveText('This comparison is approximate because the texts are very different.');
+  await expect(page.locator('#approx-note')).toBeVisible();
+});
