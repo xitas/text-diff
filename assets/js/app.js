@@ -218,6 +218,8 @@ var App = (function (win) {
     result = res;
     compared = { a: a, b: b };
     comparedDocs = { a: docs.a && docs.a.text === a ? docs.a : null, b: docs.b && docs.b.text === b ? docs.b : null };
+    // Two documents: a paragraph that only changed kind is a change too.
+    if (comparedDocs.a && comparedDocs.b) result = win.Outline.kindChanges(result, comparedDocs.a.paragraphs, comparedDocs.b.paragraphs);
     if (isDocMode() && !wasDocMode) docView = 'redline';
     wasDocMode = isDocMode();
     sideAll = false;

@@ -1720,6 +1720,15 @@ ins.word {
   font-weight: 400;
 }
 
+/* A paragraph whose words stayed but whose kind changed. */
+.kind-note {
+  margin-left: 0.75em;
+  color: var(--text-muted);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
 /* ===== Status bar ===== */
 .status-bar {
   display: flex;

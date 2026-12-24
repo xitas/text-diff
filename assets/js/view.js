@@ -165,6 +165,7 @@ var DiffView = (function (win) {
       text.setAttribute('dir', 'auto');
       addSegments(text, entry);
       code.appendChild(text);
+      if (entry.pair && entry.side === 'b') { var kn = kindNote(entry); if (kn) code.appendChild(kn); }
       if (entry.moveId && entry.moveStart) {
         var m = state.layout.moves[entry.moveId];
         var other = entry.moveRole === 'from' ? m.to : m.from;
@@ -305,6 +306,15 @@ var DiffView = (function (win) {
       return p;
     }
 
+    // "Now a heading 2": a paragraph whose words stayed but kind changed.
+    function kindNote(entry) {
+      var op = entry && state.result.ops[entry.op];
+      if (!op || !op.kindNote) return null;
+      var n = el('span', 'kind-note nocopy', op.kindNote);
+      n.setAttribute('dir', 'ltr');
+      return n;
+    }
+
     function firstWords(text) {
       var words = text.trim().split(/\s+/).slice(0, 6).join(' ');
       return words.length < text.trim().length ? words + '\u2026' : words;
@@ -326,8 +336,11 @@ var DiffView = (function (win) {
           function (t) { addText(t, joined(row.entries)); }));
       } else if (row.redline === 'pair') {
         var newer = row.entries.filter(function (x) { return x.side === 'b'; })[0] || row.entries[0];
-        wrap.appendChild(paragraphEl('para', win.Rows.paragraphLabel('changed', row.entries), metaOf(newer),
-          function (t) { addPairParts(t, row); }));
+        var pairEl = paragraphEl('para', win.Rows.paragraphLabel('changed', row.entries), metaOf(newer),
+          function (t) { addPairParts(t, row); });
+        var note = kindNote(row.entries.filter(function (x) { return x.pair; })[0]);
+        if (note) pairEl.appendChild(note);
+        wrap.appendChild(pairEl);
         e.classList.add('pair');
       } else if (row.redline === 'block') {
         var box = el('div', 'box ' + row.kind);

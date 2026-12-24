@@ -15,6 +15,9 @@
  *   for typed text. label: the heading's text when the change is a
  *   heading, else the first words of the changed paragraph. side: the
  *   side ('a' or 'b') the location was read from.
+ * kindChanges(result, metaA, metaB): paragraphs with the same words but a
+ * new kind (now a heading, no longer a list item) become changed pairs,
+ * with a note (op.kindNote) to show beside them.
  * Exposes one global: Outline. */
 (function (root, factory) {
   'use strict';
@@ -150,5 +153,51 @@
     return { exact: true, total: total, changed: count };
   }
 
-  return { summary: summary, changes: changes, changedPages: changedPages };
+  // What a paragraph's change of kind is called, or '' when its kind (and
+  // heading or list level) is the same.
+  function kindNote(a, b) {
+    if (!a || !b) return '';
+    var level = function (p) { return p.kind === 'heading' || p.kind === 'list' ? p.level || 1 : 0; };
+    if (a.kind === b.kind && level(a) === level(b)) return '';
+    if (b.kind === 'heading') return 'Now a heading ' + level(b);
+    if (b.kind === 'list' && a.kind === 'list') return 'Now at list level ' + level(b);
+    if (b.kind === 'list') return 'Now a list item';
+    if (a.kind === 'heading') return 'No longer a heading';
+    if (a.kind === 'list') return 'No longer a list item';
+    if (b.kind === 'table') return 'Now a table cell';
+    if (a.kind === 'table') return 'No longer a table cell';
+    if (b.kind === 'note') return 'Now a note';
+    return 'No longer a note';
+  }
+
+  // Paragraphs whose words are the same but whose kind changed (a normal
+  // paragraph that became a heading) become changed pairs with a note
+  // (op.kindNote), counted as changed. Returns a new result.
+  function kindChanges(result, metaA, metaB) {
+    if (!metaA || !metaB) return result;
+    var ops = [];
+    var found = 0;
+    result.ops.forEach(function (op) {
+      if (op.type !== 'equal' || op.ignored) { ops.push(op); return; }
+      var from = 0;
+      for (var i = 0; i < op.a.length; i++) {
+        var note = kindNote(metaA[op.aStart + i], metaB[op.bStart + i]);
+        if (!note) continue;
+        if (i > from) ops.push({ type: 'equal', a: op.a.slice(from, i), b: op.b.slice(from, i), aStart: op.aStart + from, bStart: op.bStart + from });
+        ops.push({ type: 'changed', a: [op.a[i]], b: [op.b[i]], aStart: op.aStart + i, bStart: op.bStart + i,
+          inline: [{ type: 'equal', a: op.a[i], b: op.b[i] }], kindNote: note });
+        found++;
+        from = i + 1;
+      }
+      if (from === 0) ops.push(op);
+      else if (from < op.a.length) ops.push({ type: 'equal', a: op.a.slice(from), b: op.b.slice(from), aStart: op.aStart + from, bStart: op.bStart + from });
+    });
+    if (!found) return result;
+    var out = Object.assign({}, result, { ops: ops, stats: Object.assign({}, result.stats) });
+    out.stats.equal -= found;
+    out.stats.changed += found;
+    return out;
+  }
+
+  return { summary: summary, changes: changes, changedPages: changedPages, kindNote: kindNote, kindChanges: kindChanges };
 }));
