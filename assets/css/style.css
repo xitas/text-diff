@@ -78,6 +78,11 @@
   box-sizing: border-box;
 }
 
+/* The hidden attribute always wins over display rules below. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;

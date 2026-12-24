@@ -43,7 +43,8 @@ test('three views of the same result, with the summary', async ({ page }) => {
   await folds.first().click();
   await expect(rows(page)).toHaveCount(before - 1 + count);
 
-  // Context lines setting changes the folds.
+  // Context lines setting changes the folds; it shows only in this view.
+  await expect(page.locator('#context-field')).toBeVisible();
   await page.locator('#context').selectOption('0');
   await expect(rows(page).filter({ hasText: 'unchanged line number 1' })).toHaveCount(0);
   await page.locator('#context').selectOption('10');
