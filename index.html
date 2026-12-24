@@ -134,6 +134,7 @@
           <label><input type="radio" name="detail" value="words"><span>Words</span></label>
           <label><input type="radio" name="detail" value="chars"><span>Characters</span></label>
         </fieldset>
+        <label class="check show-ws-field"><input type="checkbox" name="showWhitespace"> Show whitespace</label>
         <label class="context" id="context-field">Context lines
           <select name="contextLines" id="context">
             <option value="0">0</option>
@@ -148,6 +149,10 @@
           <button type="button" id="next" class="button" aria-keyshortcuts="Alt+ArrowDown">Next change</button>
         </div>
       </div>
+      <section id="invisible" class="invisible" aria-labelledby="invisible-title" hidden>
+        <h3 id="invisible-title">Invisible differences</h3>
+        <ul></ul>
+      </section>
       <p id="view-note" class="note" hidden></p>
       <p id="approx-note" class="note" hidden>This comparison is approximate because the texts are very different.</p>
       <p id="empty" class="empty">Results will appear here.</p>
@@ -170,6 +175,7 @@
 <script src="assets/js/diff.js"></script>
 <script src="assets/js/jobs.js"></script>
 <script src="assets/js/patch.js"></script>
+<script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/runner.js"></script>

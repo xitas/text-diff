@@ -211,7 +211,7 @@ test('options panel: folded, remembered, and applied', async ({ page }) => {
   await pickView(page, 'changes');
   await waitForStored(page, 'text-diff.settings',
     JSON.stringify({ ignoreWhitespace: 'amount', ignoreCase: true, ignoreBlankLines: false, normalizeLineEndings: true,
-      normalizeUnicode: true, view: 'changes', detail: 'words', contextLines: 3 }));
+      normalizeUnicode: true, view: 'changes', detail: 'words', contextLines: 3, showWhitespace: false }));
   await page.reload();
   await page.locator('#options summary').click();
   await expect(page.getByLabel('Upper and lower case')).toBeChecked();

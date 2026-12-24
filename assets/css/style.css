@@ -715,6 +715,79 @@ ins.word {
   user-select: none;
 }
 
+/* Show whitespace: gray symbols drawn over the real characters, which
+   stay in the text, so copying is unchanged. */
+.ws {
+  position: relative;
+}
+
+.show-ws .ws::before,
+.show-ws .ws-eol::before {
+  color: var(--gutter-text);
+  pointer-events: none;
+  user-select: none;
+}
+
+.show-ws .ws-space::before,
+.show-ws .ws-tab::before,
+.show-ws .ws-nbsp::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.show-ws .ws-space::before {
+  content: "\00B7";
+}
+
+.show-ws .ws-tab::before {
+  content: "\2192";
+  text-align: left;
+}
+
+.show-ws .ws-nbsp::before {
+  content: "\237D";
+}
+
+.show-ws .ws-zw::before {
+  content: "\25CA";
+}
+
+.show-ws .ws-lf::before {
+  content: "\21B5";
+}
+
+.show-ws .ws-crlf::before {
+  content: "\240D\21B5";
+}
+
+.show-ws .ws-cr::before {
+  content: "\240D";
+}
+
+/* Notes on invisible differences. */
+.invisible {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--fold-bg);
+  border-radius: 0.375rem;
+}
+
+.invisible h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.invisible ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.show-ws-field {
+  padding: 0;
+}
+
 /* Hidden from sight, read by screen readers. */
 .sr-only {
   position: absolute;

@@ -159,6 +159,24 @@ var App = (function (win) {
     summary.textContent = win.Rows.summary(result, a, b).text;
     clearComparing();
     updatePatchBar();
+    showInvisible();
+  }
+
+  // Notes on differences that can't be seen.
+  function showInvisible() {
+    var box = $('invisible');
+    var list = box.querySelector('ul');
+    var notes = win.Invisible.find(compared.a, compared.b, {
+      bomA: !!(files.a && files.a.bom),
+      bomB: !!(files.b && files.b.bom)
+    });
+    list.replaceChildren.apply(list, notes.map(function (n) {
+      var li = doc.createElement('li');
+      li.textContent = n.text;
+      li.setAttribute('data-kind', n.kind);
+      return li;
+    }));
+    box.hidden = !notes.length;
   }
 
   // ---------- Status line ----------
@@ -285,7 +303,7 @@ var App = (function (win) {
     approxNote.hidden = !result.approximate;
     viewNote.hidden = mode === settings.view;
     viewNote.textContent = mode === settings.view ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
-    view.show(layout, result, settings.detail, mode, keepRow);
+    view.show(layout, result, settings.detail, mode, keepRow, settings.showWhitespace);
     if (current >= layout.changes.length) current = -1;
     view.setCurrent(-1);
     if (current >= 0) view.setCurrent(current);
@@ -302,6 +320,7 @@ var App = (function (win) {
     empty.hidden = false;
     empty.textContent = 'Results will appear here.';
     $('patch-bar').hidden = true;
+    $('invisible').hidden = true;
     approxNote.hidden = true;
     viewNote.hidden = true;
     summary.textContent = '';
