@@ -27,6 +27,10 @@ var App = (function (win) {
   var LARGE_LINES = 2000;
   var LARGE_CHARS = 200000;
   var big = { a: null, b: null };
+  // A text box turns \r\n and \r into \n, so a text set by the page (an
+  // opened file) is also kept exactly, and used while the box still holds
+  // it; typing in the box switches to what was typed.
+  var exact = { a: null, b: null };
   // The file each side was opened from: { name, size, encoding, bom, note, edited }.
   var files = { a: null, b: null };
   var status = $('status');
@@ -254,7 +258,11 @@ var App = (function (win) {
   }
 
   function textOf(side) {
-    return big[side] !== null ? big[side] : boxes[side].value;
+    if (big[side] !== null) return big[side];
+    var value = boxes[side].value;
+    var kept = exact[side];
+    if (kept !== null && kept !== value && kept.replace(/\r\n?/g, '\n') === value) return kept;
+    return value;
   }
 
   function sizeText(text) {
@@ -275,6 +283,7 @@ var App = (function (win) {
     } else {
       big[side] = null;
       boxes[side].value = text;
+      exact[side] = text;
       boxes[side].hidden = false;
       card.hidden = true;
     }

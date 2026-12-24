@@ -91,3 +91,16 @@ test('a large file uses the in-memory card; swap and clear move the file info', 
   await page.getByRole('button', { name: 'Clear both' }).click();
   await expect(page.locator('#file-info-b')).toBeHidden();
 });
+
+test('an opened file keeps its exact line endings, which the text box would lose', async ({ page }) => {
+  await page.goto('./');
+  await openWithButton(page, 'a', file('windows.txt', 'one\r\ntwo\r\n'));
+  await openWithButton(page, 'b', file('mac.txt', 'one\rtwo\r'));
+  await expect(page.locator('#summary')).toHaveText('The texts are identical except for ignored differences');
+  expect(await page.evaluate(() => App.state().compared)).toEqual({ a: 'one\r\ntwo\r\n', b: 'one\rtwo\r' });
+  // Typing replaces the kept text with what the box holds.
+  await page.locator('#text-a').press('Control+End');
+  await page.locator('#text-a').type('x');
+  await page.getByRole('button', { name: 'Compare' }).click();
+  await expect.poll(() => page.evaluate(() => App.state().compared.a)).toBe('one\ntwo\nx');
+});
