@@ -625,6 +625,65 @@ var App = (function (win) {
     });
   });
 
+  // ---------- Export report ----------
+
+  var exportDialog = $('export-dialog');
+
+  // How much context a report has: lines, or paragraphs in Redline.
+  function contextText() {
+    var n = settings.contextLines;
+    var paras = isDocMode() || settings.view === 'redline';
+    return n + ' ' + (paras ? (n === 1 ? 'paragraph' : 'paragraphs') : (n === 1 ? 'line' : 'lines')) + ' of context';
+  }
+
+  function askReport() {
+    setMenu(false);
+    if (!result) return;
+    $('report-changes-label').textContent = 'Changes only, with ' + contextText();
+    if (exportDialog.showModal) exportDialog.showModal(); else exportDialog.setAttribute('open', '');
+    exportDialog.querySelector('input[name="report-scope"]:checked').focus();
+  }
+
+  // The report: documents in Redline, texts in the view picked; changes
+  // only (with the context lines) or everything.
+  function exportReport(scope) {
+    var docMode = isDocMode();
+    var view = docMode ? 'redline' : settings.view;
+    if (scope === 'changes' && (view === 'split' || view === 'inline')) view = 'changes';
+    if (scope === 'full' && view === 'changes') view = 'inline';
+    var opts = { context: settings.contextLines, lines: docMode };
+    var lay = win.Rows.layout(result, view, opts);
+    if (scope === 'full' && view === 'redline') {
+      var keys = new Set(lay.rows.filter(function (r) { return r.fold; }).map(function (r) { return r.key; }));
+      lay = win.Rows.layout(result, view, Object.assign({}, opts, { expanded: keys }));
+    }
+    var nameOf = function (side) { return files[side] ? files[side].name : 'typed text'; };
+    var html = win.Report.html({
+      nameA: nameOf('a'), nameB: nameOf('b'),
+      date: new Date().toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }),
+      summary: win.Rows.summary(result, compared.a, compared.b).text,
+      options: win.Settings.describe(settings).text,
+      counters: win.Rows.counters(result.stats),
+      view: view, layout: lay, result: result, detail: settings.detail,
+      docs: docMode ? { a: comparedDocs.a && comparedDocs.a.paragraphs, b: comparedDocs.b && comparedDocs.b.paragraphs } : null,
+      theme: doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+      scope: scope === 'full' ? 'Full text' : 'Changes only, with ' + contextText()
+    });
+    var f = files.b || files.a;
+    var base = f ? f.name.replace(/\.[^.\/]*$/, '') : 'comparison';
+    var name = download(new win.Blob([html], { type: 'text/html' }), base + '-report.html');
+    say('Report downloaded as ' + name + '.');
+  }
+
+  $('menu-report').addEventListener('click', askReport);
+  $('export-cancel').addEventListener('click', function () { exportDialog.close(); });
+  $('export-go').addEventListener('click', function () {
+    var scope = exportDialog.querySelector('input[name="report-scope"]:checked').value;
+    exportDialog.close();
+    exportReport(scope);
+  });
+  exportDialog.addEventListener('close', function () { moreButton.focus(); });
+
   // ---------- Share links ----------
 
   var shareBox = $('share-confirm');

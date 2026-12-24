@@ -1648,6 +1648,49 @@ ins.word {
   margin-left: 0;
 }
 
+/* The export dialog. */
+.export-dialog {
+  height: auto;
+  width: min(30rem, 94vw);
+}
+
+.export-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.25rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-scope legend {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.share-confirm {
+  margin: 0.5rem 1.25rem 0;
+}
+
+.menu-note {
+  max-width: 15rem;
+  margin: 0.25rem 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.menu-key {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
 /* ===== Status bar ===== */
 .status-bar {
   display: flex;

@@ -240,6 +240,7 @@
             </fieldset>
             <button type="button" id="menu-merge" class="menu-item" aria-keyshortcuts="M">Merge<span class="menu-key" aria-hidden="true">M</span></button>
             <p id="merge-doc-note" class="menu-note" hidden>Merging works for text files; documents can be exported as a report instead.</p>
+            <button type="button" id="menu-report" class="menu-item">Export report</button>
             <button type="button" id="menu-share" class="menu-item">Copy share link</button>
             <p id="share-doc-note" class="menu-note" hidden>Share links work for text comparisons only.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
@@ -311,6 +312,22 @@
     </section>
   </main>
 
+  <dialog id="export-dialog" class="extracted export-dialog" aria-labelledby="export-title" aria-describedby="export-note">
+    <div class="extracted-head">
+      <h2 id="export-title">Export report</h2>
+    </div>
+    <p class="note" id="export-note">One HTML file of this comparison to keep, send or print. It holds the texts as shown here, and nothing in it loads from anywhere.</p>
+    <fieldset class="export-scope">
+      <legend>What to include</legend>
+      <label class="check"><input type="radio" name="report-scope" value="changes" checked> <span id="report-changes-label">Changes only</span></label>
+      <label class="check"><input type="radio" name="report-scope" value="full"> Full text</label>
+    </fieldset>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="export-go">Export</button>
+      <button type="button" class="button ghost" id="export-cancel">Cancel</button>
+    </div>
+  </dialog>
+
   <dialog id="extracted" class="extracted" aria-labelledby="extracted-title">
     <div class="extracted-head">
       <h2 id="extracted-title">Extracted text</h2>
@@ -343,6 +360,7 @@
 <script src="assets/js/outline.js"></script>
 <script src="assets/js/merge.js"></script>
 <script src="assets/js/share.js"></script>
+<script src="assets/js/report.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>
