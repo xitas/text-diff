@@ -170,6 +170,31 @@ test('random damage to a PDF never escapes as anything but a refusal', async () 
   }
 });
 
+test('right to left: Urdu PDFs and Arabic Word files read exactly; one changed word is one changed word', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const Diff = require('../../assets/js/diff.js');
+  const Docs = require('../../assets/js/docs.js');
+  const { URDU } = require('../helpers/doc-samples.js');
+  const DIR = path.join(__dirname, '..', 'fixtures', 'documents');
+  const pdf = (name) => extract(fs.readFileSync(path.join(DIR, name)));
+  const docx = (name) => Docs.extract(new Uint8Array(fs.readFileSync(path.join(DIR, name))));
+  const changedWords = (a, b) => {
+    const res = Diff.compare(a.text, b.text);
+    return res.ops.filter((op) => op.type === 'changed').flatMap((op) => op.inline.filter((p) => p.type !== 'equal').map((p) => `${p.type} ${(p.a || p.b).trim()}`));
+  };
+  const [u1, u1copy, u2] = await Promise.all([pdf('urdu-v1.pdf'), pdf('urdu-v1-copy.pdf'), pdf('urdu-v2.pdf')]);
+  assert.deepEqual(u1.paragraphs.map((p) => p.text), URDU.v1);
+  assert.ok(!/[\ufb50-\ufdff\ufe70-\ufeff]/.test(u1.text), 'no presentation forms left');
+  // The same text laid out differently reads the same: no differences.
+  assert.equal(u1copy.text, u1.text);
+  assert.deepEqual(changedWords(u1, u2), ['removed \u062a\u06cc\u0633', 'added \u067e\u06cc\u0646\u062a\u0627\u0644\u06cc\u0633']);
+  assert.equal(Diff.compare(u1.text, u2.text).stats.changed, 1);
+  const [a1, a2] = await Promise.all([docx('arabic-v1.docx'), docx('arabic-v2.docx')]);
+  assert.equal(Diff.compare(a1.text, (await docx('arabic-v1.docx')).text).stats.changed, 0);
+  assert.deepEqual(changedWords(a1, a2), ['removed \u062b\u0644\u0627\u062b\u064a\u0646', 'added \u0633\u062a\u064a\u0646']);
+});
+
 test('a numbered heading at the top of every page is kept, not taken for a running header', async () => {
   const blocks = Array.from({ length: 3 }, (_, i) => [{ h: `Part ${i + 1}` }, { p: 'The same paragraph text on every page of this document.' }, { pageBreak: true }]).flat();
   const doc = await extract(B.document(blocks));

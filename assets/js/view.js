@@ -161,6 +161,8 @@ var DiffView = (function (win) {
       var label = el('span', 'sr-only nocopy', win.Rows.label(entry) + '. ');
       code.appendChild(label);
       var text = el('span', 'text');
+      // Right-to-left lines (Arabic, Urdu, Hebrew) read right to left.
+      text.setAttribute('dir', 'auto');
       addSegments(text, entry);
       code.appendChild(text);
       if (entry.moveId && entry.moveStart) {
@@ -261,6 +263,7 @@ var DiffView = (function (win) {
       if (!meta) return '';
       var add = function (cls, text) {
         var x = el('span', cls + ' nocopy', text);
+        x.setAttribute('dir', 'ltr');
         p.insertBefore(x, before);
         return x;
       };
@@ -288,7 +291,11 @@ var DiffView = (function (win) {
     // A paragraph element: hidden label, kind, then text from fill(span).
     function paragraphEl(cls, label, meta, fill) {
       var p = el('p', cls);
+      p.setAttribute('dir', 'auto');
       var sr = el('span', 'sr-only nocopy', '');
+      // Labels have their own direction, so the text alone sets the
+      // paragraph's (dir="auto" skips children with a dir of their own).
+      sr.setAttribute('dir', 'ltr');
       p.appendChild(sr);
       var t = el('span', 'text');
       p.appendChild(t);
@@ -343,8 +350,11 @@ var DiffView = (function (win) {
         var m = state.layout.moves[row.moveId];
         var other = row.role === 'from' ? m.to : m.from;
         var line = otherLineNo(other, row.role === 'from' ? 'to' : 'from');
-        bar.appendChild(el('span', 'move-text', '\u201c' + firstWords(row.entries[0].text) + '\u201d ' +
-          (row.role === 'to' ? 'moved here from line ' + line : 'moved to line ' + line)));
+        // The quoted words keep their own direction inside the sentence.
+        var moveText = el('span', 'move-text', '\u201c');
+        moveText.appendChild(el('bdi', '', firstWords(row.entries[0].text)));
+        moveText.appendChild(doc.createTextNode('\u201d ' + (row.role === 'to' ? 'moved here from line ' + line : 'moved to line ' + line)));
+        bar.appendChild(moveText);
         var jump = el('button', 'move-link nocopy', row.role === 'to' ? 'Go to the old place' : 'Go to the new place');
         jump.type = 'button';
         jump.setAttribute('data-target', String(other));
@@ -361,6 +371,7 @@ var DiffView = (function (win) {
           var lines = el('div', 'moved-lines');
           row.entries.forEach(function (en) {
             var mp = el('p', 'para');
+            mp.setAttribute('dir', 'auto');
             var mt = el('span', 'text');
             mp.appendChild(mt);
             dressParagraph(mp, metaOf(en), mt);

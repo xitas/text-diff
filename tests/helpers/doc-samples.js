@@ -58,6 +58,19 @@ const CONTRACT_V2 = [
   { p: 'This agreement starts on the effective date and continues for two years.' },
 ];
 
+// Right-to-left text: an Urdu contract (as PDFs, made by
+// tools/make-pdf-fixtures.js) and an Arabic one (as Word files). Version 2
+// changes one word: thirty days becomes forty-five (Urdu) or sixty
+// (Arabic) days.
+const URDU = {
+  v1: ['\u0645\u0639\u0627\u06c1\u062f\u06c1', '\u06cc\u06c1 \u0645\u0639\u0627\u06c1\u062f\u06c1 \u062f\u0648 \u0641\u0631\u06cc\u0642\u0648\u06ba \u06a9\u06d2 \u062f\u0631\u0645\u06cc\u0627\u0646 \u06c1\u06d2\u06d4', '\u0627\u062f\u0627\u0626\u06cc\u06af\u06cc \u062a\u06cc\u0633 \u062f\u0646 \u0645\u06cc\u06ba \u06a9\u06cc \u062c\u0627\u0626\u06d2 \u06af\u06cc\u06d4'],
+};
+URDU.v2 = [URDU.v1[0], URDU.v1[1], URDU.v1[2].replace('\u062a\u06cc\u0633', '\u067e\u06cc\u0646\u062a\u0627\u0644\u06cc\u0633')];
+const ARABIC = {
+  v1: [{ h: 1, text: '\u0627\u0644\u0639\u0642\u062f' }, { p: '\u064a\u062a\u0645 \u062f\u0641\u0639 \u0643\u0644 \u0641\u0627\u062a\u0648\u0631\u0629 \u062e\u0644\u0627\u0644 \u062b\u0644\u0627\u062b\u064a\u0646 \u064a\u0648\u0645\u0627.' }, { p: '\u064a\u062c\u0648\u0632 \u0644\u0623\u064a \u0637\u0631\u0641 \u0625\u0646\u0647\u0627\u0621 \u0647\u0630\u0627 \u0627\u0644\u0639\u0642\u062f.' }],
+};
+ARABIC.v2 = ARABIC.v1.map((b, i) => (i === 1 ? { p: b.p.replace('\u062b\u0644\u0627\u062b\u064a\u0646', '\u0633\u062a\u064a\u0646') } : b));
+
 function fixtures() {
   const ok = build.docx([{ p: 'Hello' }]);
   return {
@@ -66,6 +79,8 @@ function fixtures() {
     'contract-v1.docx': build.docx(CONTRACT_V1),
     'contract-v2.docx': build.docx(CONTRACT_V2),
     'contract-v2.odt': build.odt(CONTRACT_V2),
+    'arabic-v1.docx': build.docx(ARABIC.v1),
+    'arabic-v2.docx': build.docx(ARABIC.v2),
     'password.docx': build.ole('EncryptedPackage'),
     'password.odt': build.odt([{ p: 'secret' }], { encrypted: true }),
     'old.doc': build.ole('WordDocument'),
@@ -85,4 +100,4 @@ function fixtures() {
   };
 }
 
-module.exports = { FEATURES, CONTRACT_V1, CONTRACT_V2, fixtures };
+module.exports = { FEATURES, CONTRACT_V1, CONTRACT_V2, URDU, ARABIC, fixtures };
