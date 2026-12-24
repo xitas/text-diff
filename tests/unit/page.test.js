@@ -76,7 +76,11 @@ test('every referenced path is relative, local and exists with the exact case', 
 test('no outside URLs in the page, styles or scripts', () => {
   for (const f of ['index.html', 'assets/css/style.css', ...JS]) {
     const src = read(f).replace(/<meta name="description"[^>]*>/, '');
-    const urls = (src.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || []);
+    // XML namespace names in the document reader are identifiers, never
+    // fetched (and the policy would block it).
+    const NAMESPACES = /^http:\/\/(schemas\.openxmlformats\.org|purl\.oclc\.org)$/;
+    const urls = (src.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || [])
+      .filter((u) => !(f === 'assets/js/xml.js' && NAMESPACES.test(u)));
     assert.deepEqual(urls, [], f);
   }
 });
@@ -142,7 +146,8 @@ test('the inline no-flash script agrees with Theme for every case', () => {
 test('pure scripts each expose one global, touch no DOM, and work loaded in page order', () => {
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
   const files = [['settings.js', 'Settings'], ['text-files.js', 'TextFiles'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
-    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows']];
+    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows'],
+    ['xml.js', 'Xml'], ['zip.js', 'Zip']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});
   const seen = [];
