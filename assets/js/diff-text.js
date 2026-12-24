@@ -10,6 +10,7 @@
 (function (root, factory) {
   'use strict';
   var api = factory();
+  api.factory = factory; // for building the Blob worker from loaded code
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DiffText = api;
 }(this, function () {

@@ -33,9 +33,12 @@ test('the policy blocks all network access and plugins', () => {
   }
   for (const [d, values] of Object.entries(p)) {
     for (const v of values) {
-      assert.ok(!/^(https?:|\*|'unsafe-inline'|'unsafe-eval'|blob:)/.test(v), `${d} ${v}`);
+      assert.ok(!/^(https?:|\*|'unsafe-inline'|'unsafe-eval')/.test(v), `${d} ${v}`);
+      // blob: only lets the page start its own Blob worker.
+      if (v === 'blob:') assert.equal(d, 'worker-src', `blob: only in worker-src, not ${d}`);
     }
   }
+  assert.deepEqual(p['worker-src'], ["'self'", 'blob:']);
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'policy comes before any script');
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
 });

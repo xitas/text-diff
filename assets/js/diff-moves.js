@@ -18,8 +18,13 @@
  * Exposes one global: DiffMoves. */
 (function (root, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./diff-text.js'));
-  else root.DiffMoves = factory(root.DiffText);
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./diff-text.js'));
+    module.exports.factory = factory;
+  } else {
+    root.DiffMoves = factory(root.DiffText);
+    root.DiffMoves.factory = factory; // for building the Blob worker
+  }
 }(this, function (T) {
   'use strict';
 

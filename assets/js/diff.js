@@ -36,8 +36,10 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./diff-text.js'), require('./diff-core.js'), require('./diff-inline.js'),
       require('./diff-moves.js'));
+    module.exports.factory = factory;
   } else {
     root.Diff = factory(root.DiffText, root.DiffCore, root.DiffInline, root.DiffMoves);
+    root.Diff.factory = factory; // for building the Blob worker
   }
 }(this, function (T, C, I, Mv) {
   'use strict';

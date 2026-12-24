@@ -113,3 +113,33 @@ test('the worker script loads the engine and answers like serve', async () => {
   assert.equal(result.id, 7);
   assert.equal(Array.from(result.result.ops, (op) => op.type).join(), 'equal,removed,added');
 });
+
+test('the Blob worker source, built from the loaded modules, serves the same results', () => {
+  const mods = {
+    DiffText: require('../../assets/js/diff-text.js'),
+    DiffCore: require('../../assets/js/diff-core.js'),
+    DiffInline: require('../../assets/js/diff-inline.js'),
+    DiffMoves: require('../../assets/js/diff-moves.js'),
+    Diff,
+    Jobs,
+  };
+  const src = Jobs.workerSource(mods);
+  const posted = [];
+  const timers = [];
+  const sandbox = { postMessage: (m) => posted.push(m), setTimeout: (fn) => timers.push(fn), Intl, TextDecoder };
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox, { filename: 'blob-worker.js' });
+  assert.equal(posted[0].type, 'ready');
+  const r = rng(8);
+  const a = text(r, 120);
+  const b = mutate(r, a, 12);
+  sandbox.onmessage({ data: { type: 'compare', id: 4, a, b, options: {} } });
+  while (timers.length) timers.shift()();
+  const result = posted.find((m) => m.type === 'result');
+  assert.equal(result.id, 4);
+  check(a, b, result.result);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.result.stats)), Diff.compare(a, b).stats);
+  // It fetches nothing and loads no scripts: no importScripts in it.
+  assert.ok(!/importScripts|fetch\(|XMLHttpRequest/.test(src));
+});

@@ -2,11 +2,14 @@
  * on the page itself, in short slices with a pause between them, when no
  * worker can start. Page side only; the jobs themselves are in jobs.js.
  *
- * Which runner: the worker is loaded from assets/js/diff-worker.js. That
- * works over http(s), as on GitHub Pages, and in Firefox from file://.
- * Chromium refuses workers from file://, and a worker built from a Blob
- * URL would need "blob:" in the page's worker-src policy, so there the
- * comparison runs on the page in slices instead.
+ * Which runner, in order:
+ * 1. a worker loaded from assets/js/diff-worker.js: over http(s), as on
+ *    GitHub Pages, and in Firefox from file://;
+ * 2. a worker built from a Blob URL out of the engine already loaded on
+ *    the page (the policy allows worker-src blob:), where the file worker
+ *    can't start: Chromium from file://. It keeps the page's policy, so it
+ *    can't make network requests either;
+ * 3. the page itself, in slices, if neither starts.
  * Exposes one global: Runner. */
 var Runner = (function (win) {
   'use strict';
@@ -28,6 +31,7 @@ var Runner = (function (win) {
     var mode = 'none';
     var pending = null; // the newest request, to replay if the worker fails
     var pageServe = null;
+    var kindIndex = 0; // which kind of worker started, to restart the same
 
     function pageMode() {
       if (worker) {
@@ -45,21 +49,58 @@ var Runner = (function (win) {
       }
     }
 
-    function startWorker() {
+    function blobUrl() {
+      var src = win.Jobs.workerSource({
+        DiffText: win.DiffText, DiffCore: win.DiffCore, DiffInline: win.DiffInline,
+        DiffMoves: win.DiffMoves, Diff: win.Diff, Jobs: win.Jobs
+      });
+      return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
+    }
+
+    var KINDS = ['worker', 'blob-worker'];
+
+    // Starts the first kind of worker, from KINDS[from] on, that starts;
+    // the page when none does.
+    function startWorker(from) {
       if (typeof win.Worker !== 'function') { pageMode(); return; }
-      try {
-        worker = new win.Worker(WORKER_URL);
-      } catch (e) {
-        pageMode();
+      for (var k = from || 0; k < KINDS.length; k++) {
+        var url = null;
+        try {
+          if (KINDS[k] === 'worker') {
+            worker = new win.Worker(WORKER_URL);
+          } else {
+            url = blobUrl();
+            worker = new win.Worker(url);
+          }
+        } catch (e) {
+          if (url) win.URL.revokeObjectURL(url);
+          worker = null;
+          continue;
+        }
+        wire(KINDS[k], k, url);
         return;
       }
-      mode = 'worker';
-      worker.onmessage = function (e) { deliver(e.data); };
-      // The script could not load or the worker broke: carry on on the page.
+      pageMode();
+    }
+
+    function wire(kind, k, url) {
+      mode = kind;
+      kindIndex = k;
+      worker.onmessage = function (e) {
+        // Once the worker has loaded, its Blob URL is no longer needed.
+        if (url && e.data && e.data.type === 'ready') { win.URL.revokeObjectURL(url); url = null; }
+        deliver(e.data);
+      };
+      // The script could not load or the worker broke: try the next kind,
+      // then the page, and replay the comparison there.
       worker.onerror = function (e) {
         if (e && e.preventDefault) e.preventDefault();
+        if (url) { win.URL.revokeObjectURL(url); url = null; }
         var replay = pending;
-        pageMode();
+        worker.onerror = null;
+        try { worker.terminate(); } catch (x) { /* already gone */ }
+        worker = null;
+        startWorker(k + 1);
         if (replay) send(replay);
       };
     }
@@ -74,7 +115,7 @@ var Runner = (function (win) {
     }
 
     function send(req) {
-      if (mode === 'worker') { worker.postMessage(req); return; }
+      if (worker) { worker.postMessage(req); return; }
       var options = Object.assign({}, req.options, { alignTimeBudgetMs: PAGE_ALIGN_BUDGET });
       pageServe(win.Jobs.request(req.id, req.a, req.b, options));
     }
@@ -93,17 +134,17 @@ var Runner = (function (win) {
       var id = tracker.current();
       tracker.cancel();
       pending = null;
-      if (mode === 'worker') {
+      if (worker) {
         worker.onerror = null;
         worker.terminate();
         worker = null;
-        startWorker();
+        startWorker(kindIndex);
       } else if (pageServe) {
         pageServe({ type: 'cancel', id: id });
       }
     }
 
-    startWorker();
+    startWorker(0);
     return {
       run: run,
       cancel: cancel,

@@ -15,6 +15,7 @@
 (function (root, factory) {
   'use strict';
   var api = factory();
+  api.factory = factory; // for building the Blob worker from loaded code
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Jobs = api;
 }(this, function () {
@@ -101,7 +102,27 @@
     };
   }
 
+  // The code of a worker built from modules already loaded on the page,
+  // for a Blob URL worker where no script can be fetched (Chromium from
+  // file://). m: { DiffText, DiffCore, DiffInline, DiffMoves, Diff, Jobs },
+  // each with its .factory. It serves exactly like diff-worker.js.
+  function workerSource(m) {
+    return [
+      "'use strict';",
+      'var DiffText = (' + m.DiffText.factory + ')();',
+      'var DiffCore = (' + m.DiffCore.factory + ')();',
+      'var DiffInline = (' + m.DiffInline.factory + ')(DiffText, DiffCore);',
+      'var DiffMoves = (' + m.DiffMoves.factory + ')(DiffText);',
+      'var Diff = (' + m.Diff.factory + ')(DiffText, DiffCore, DiffInline, DiffMoves);',
+      'var Jobs = (' + m.Jobs.factory + ')();',
+      'var onMessage = Jobs.serve(Diff, function (msg) { self.postMessage(msg); }, function (fn) { setTimeout(fn, 0); }, 50);',
+      'self.onmessage = function (e) { onMessage(e.data); };',
+      "self.postMessage({ type: 'ready' });"
+    ].join('\n');
+  }
+
   return {
+    workerSource: workerSource,
     request: request,
     isRequest: isRequest,
     isReply: isReply,

@@ -102,12 +102,14 @@ test('small texts are compared at once, without the worker', async ({ page }) =>
   expect(before).toBe('1 added \u00b7 1 removed');
 });
 
-test('from file://, the worker runs where the browser allows it, else the page does', async ({ page, browserName }) => {
+test('from file://, a worker runs: the file worker, or in Chromium a Blob worker', async ({ page, browserName }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(FILE_URL);
-  // Chromium refuses workers from file://; Firefox allows them.
-  await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'page' : 'worker');
+  // Chromium refuses worker scripts from file://, so it builds the worker
+  // from a Blob URL instead; Firefox loads the worker script. Neither falls
+  // back to the page.
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
   const big = B.code10k();
   await load(page, big.a, big.b);
   await page.getByRole('button', { name: 'Compare' }).click();
