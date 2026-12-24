@@ -238,10 +238,32 @@
               <label class="check"><input type="radio" name="textFont" value="mono"> Monospace</label>
               <label class="check"><input type="radio" name="textFont" value="proportional"> Proportional</label>
             </fieldset>
+            <button type="button" id="menu-merge" class="menu-item" aria-keyshortcuts="M">Merge<span class="menu-key" aria-hidden="true">M</span></button>
+            <p id="merge-doc-note" class="menu-note" hidden>Merging works for text files; documents can be exported as a report instead.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
             <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
         </div>
+      </div>
+      <div class="merge-bar" id="merge-bar" role="group" aria-labelledby="merge-count" hidden>
+        <span class="merge-count" id="merge-count" role="status"></span>
+        <button type="button" class="button small" id="merge-all-b">Use all changed</button>
+        <button type="button" class="button small" id="merge-all-a">Keep all original</button>
+        <button type="button" class="button small" id="merge-undo" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button type="button" class="button small" id="merge-redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" title="Redo (Ctrl+Shift+Z)">Redo</button>
+        <span class="toolbar-gap"></span>
+        <button type="button" class="button small" id="merge-copy">Copy merged text</button>
+        <button type="button" class="button small" id="merge-download">Download merged file</button>
+        <button type="button" class="button small" id="merge-exit">Exit merge</button>
+        <div id="merge-confirm" class="confirm" role="alertdialog" aria-labelledby="merge-confirm-text" hidden>
+          <p id="merge-confirm-text"></p>
+          <button type="button" id="merge-confirm-yes" class="button">Leave</button>
+          <button type="button" id="merge-confirm-no" class="button ghost">Stay</button>
+        </div>
+      </div>
+      <div class="merge-tabs" id="merge-tabs" role="tablist" aria-label="Merging" hidden>
+        <button type="button" role="tab" id="merge-tab-changes" data-merge-tab="changes" aria-selected="true" aria-controls="diff">Changes</button>
+        <button type="button" role="tab" id="merge-tab-result" data-merge-tab="result" aria-selected="false" aria-controls="merge-pane">Merged result</button>
       </div>
       <p id="patch-note" class="note" hidden></p>
       <section id="invisible" class="invisible" aria-labelledby="invisible-title" hidden>
@@ -271,6 +293,11 @@
         </aside>
         <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
         <div class="change-map" id="change-map" aria-hidden="true" hidden><canvas></canvas><div class="map-frame"></div></div>
+        <section class="merge-pane" id="merge-pane" aria-labelledby="merge-title" hidden>
+          <h3 class="merge-title" id="merge-title">Merged result</h3>
+          <textarea id="merged" dir="auto" spellcheck="false" autocomplete="off" autocapitalize="off" aria-labelledby="merge-title" aria-describedby="merge-help"></textarea>
+          <p class="sr-only" id="merge-help">The text being built. You can edit it; your edits stay when you decide other changes.</p>
+        </section>
       </div>
       <p id="announce" class="sr-only" aria-live="polite"></p>
       <p class="status-bar" id="status-bar" hidden></p>
@@ -307,6 +334,7 @@
 <script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/outline.js"></script>
+<script src="assets/js/merge.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>
