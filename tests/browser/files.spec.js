@@ -29,12 +29,14 @@ test('Open file reads a UTF-8 file and shows its name, size and encoding', async
   await page.goto('./');
   await openWithButton(page, 'a', file('notes.txt', 'first line\nsecond line\n'));
   await expect(page.locator('#text-a')).toHaveValue('first line\nsecond line\n');
-  await expect(page.locator('#file-info-a .file-name')).toHaveText('notes.txt \u00b7 23 bytes \u00b7 UTF-8');
-  await expect(page.locator('#file-info-a .file-note')).toBeHidden();
+  await expect(page.locator('#source-a')).toHaveText('notes.txt');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('23 bytes \u00b7 UTF-8');
+  await expect(page.locator('#file-note-a')).toBeHidden();
   // With a byte order mark, which is not put into the text.
   await openWithButton(page, 'b', file('bom.txt', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('first line\nthird line\n')])));
   await expect(page.locator('#text-b')).toHaveValue('first line\nthird line\n');
-  await expect(page.locator('#file-info-b .file-name')).toHaveText('bom.txt \u00b7 25 bytes \u00b7 UTF-8 with byte order mark');
+  await expect(page.locator('#source-b')).toHaveText('bom.txt');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('25 bytes \u00b7 UTF-8 with byte order mark');
   await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
   // Typing marks the file as edited.
   await page.locator('#text-a').press('End');
@@ -46,15 +48,17 @@ test('the encoding note for Windows-1252 and for unreadable characters', async (
   await page.goto('./');
   await openWithButton(page, 'a', file('old.txt', [0x63, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x71, 0x94, 0x0a]));
   await expect(page.locator('#text-a')).toHaveValue('café \u201cq\u201d\n');
-  await expect(page.locator('#file-info-a .file-name')).toHaveText('old.txt \u00b7 9 bytes \u00b7 Windows-1252');
-  await expect(page.locator('#file-info-a .file-note')).toHaveText('Read as Windows-1252 because the file is not valid UTF-8.');
+  await expect(page.locator('#source-a')).toHaveText('old.txt');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('9 bytes \u00b7 Windows-1252');
+  await expect(page.locator('#file-note-a')).toHaveText('Read as Windows-1252 because the file is not valid UTF-8.');
   await openWithButton(page, 'b', file('broken.txt', Buffer.concat([Buffer.from('Grüße aus Köln '), Buffer.from([0xff]), Buffer.from('\n')])));
-  await expect(page.locator('#file-info-b .file-note')).toHaveText(/1 character could not be read and is shown as \ufffd\./);
+  await expect(page.locator('#file-note-b')).toHaveText(/1 character could not be read and is shown as \ufffd\./);
   // UTF-16 with a byte order mark.
   const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('héllo\n', 'utf16le')]);
   await openWithButton(page, 'b', file('wide.txt', le));
   await expect(page.locator('#text-b')).toHaveValue('héllo\n');
-  await expect(page.locator('#file-info-b .file-name')).toHaveText('wide.txt \u00b7 14 bytes \u00b7 UTF-16 LE with byte order mark');
+  await expect(page.locator('#source-b')).toHaveText('wide.txt');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('14 bytes \u00b7 UTF-16 LE with byte order mark');
 });
 
 test('binary files are refused and the box stays as it was', async ({ page }) => {
@@ -73,7 +77,8 @@ test('a file dropped on a box opens there', async ({ page }) => {
   await page.goto('./');
   await dropFile(page, 'b', 'dropped.txt', Buffer.from('dropped text\n'));
   await expect(page.locator('#text-b')).toHaveValue('dropped text\n');
-  await expect(page.locator('#file-info-b .file-name')).toHaveText('dropped.txt \u00b7 13 bytes \u00b7 UTF-8');
+  await expect(page.locator('#source-b')).toHaveText('dropped.txt');
+  await expect(page.locator('#file-info-b .file-name')).toHaveText('13 bytes \u00b7 UTF-8');
   await expect(page.locator('.panel.drop-target')).toHaveCount(0);
   await expect(page.locator('#text-a')).toHaveValue('');
 });
@@ -84,9 +89,10 @@ test('a large file uses the in-memory card; swap and clear move the file info', 
   await openWithButton(page, 'a', file('big.log', big));
   await expect(page.locator('#big-a')).toBeVisible();
   await expect(page.locator('#text-a')).toBeHidden();
-  await expect(page.locator('#file-info-a .file-name')).toHaveText(/^big\.log \u00b7 \d+ KB \u00b7 UTF-8$/);
+  await expect(page.locator('#source-a')).toHaveText('big.log');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText(/^\d+ KB \u00b7 UTF-8$/);
   await page.getByRole('button', { name: 'Swap sides' }).click();
-  await expect(page.locator('#file-info-b .file-name')).toHaveText(/^big\.log/);
+  await expect(page.locator('#source-b')).toHaveText('big.log');
   await expect(page.locator('#file-info-a')).toBeHidden();
   await page.getByRole('button', { name: 'Clear both' }).click();
   await expect(page.locator('#file-info-b')).toBeHidden();
@@ -101,7 +107,7 @@ test('an opened file keeps its exact line endings, which the text box would lose
   // Typing replaces the kept text with what the box holds.
   await page.locator('#text-a').press('Control+End');
   await page.locator('#text-a').type('x');
-  await page.getByRole('button', { name: 'Compare' }).click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await expect.poll(() => page.evaluate(() => App.state().compared.a)).toBe('one\ntwo\nx');
 });
 
@@ -115,8 +121,9 @@ test('Reopen as decodes the same file in another encoding and compares again', a
   await expect(choice).toHaveValue('UTF-8');
   await choice.selectOption('Windows-1252');
   await expect(page.locator('#text-a')).toHaveValue('caf\u00c3\u00a9 au lait\n');
-  await expect(page.locator('#file-info-a .file-name')).toHaveText('menu.txt \u00b7 14 bytes \u00b7 Windows-1252');
-  await expect(page.locator('#file-info-a .file-note')).toHaveText('Reopened as Windows-1252.');
+  await expect(page.locator('#source-a')).toHaveText('menu.txt');
+  await expect(page.locator('#file-info-a .file-name')).toHaveText('14 bytes \u00b7 Windows-1252');
+  await expect(page.locator('#file-note-a')).toHaveText('Reopened as Windows-1252.');
   await expect(page.locator('#summary')).toHaveText('1 changed');
   await choice.selectOption('UTF-8');
   await expect(page.locator('#text-a')).toHaveValue('caf\u00e9 au lait\n');

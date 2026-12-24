@@ -86,6 +86,11 @@ var DiffView = (function (win) {
 
     function textLength(row) {
       if (row.fold) return 0;
+      if (row.redline) {
+        var t = 0;
+        for (var k = 0; k < row.entries.length; k++) t += row.entries[k].text.length + 40;
+        return row.redline === 'move' && !state.shownMoves.has(row.moveId + row.role) ? 60 : t;
+      }
       if ('left' in row) return Math.max(row.left ? row.left.text.length : 0, row.right ? row.right.text.length : 0);
       return row.text.length;
     }
@@ -162,7 +167,7 @@ var DiffView = (function (win) {
         var m = state.layout.moves[entry.moveId];
         var other = entry.moveRole === 'from' ? m.to : m.from;
         var otherLine = otherLineNo(other, entry.moveRole === 'from' ? 'to' : 'from');
-        var link = el('button', 'move-link nocopy', '\u2195 Moved ' + (entry.moveRole === 'from' ? 'to' : 'from') + ' line ' + otherLine);
+        var link = el('button', 'move-link nocopy', 'Moved ' + (entry.moveRole === 'from' ? 'to' : 'from') + ' line ' + otherLine);
         link.type = 'button';
         link.setAttribute('data-target', String(other));
         link.setAttribute('data-move', String(entry.moveId));
@@ -176,8 +181,136 @@ var DiffView = (function (win) {
     function otherLineNo(rowIndex, role) {
       var row = state.layout.rows[rowIndex];
       if (!row) return '?';
-      var e = 'left' in row ? (role === 'from' ? row.left : row.right) : row;
+      var e = row.redline ? row.entries[0] : 'left' in row ? (role === 'from' ? row.left : row.right) : row;
       return role === 'from' ? e.a : e.b;
+    }
+
+    // ---------- Redline rows ----------
+
+    function plural(n, one, many) {
+      return n + ' ' + (n === 1 ? one : many);
+    }
+
+    function showButton(cls, label) {
+      var b = el('button', cls + ' nocopy', 'Show');
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      return b;
+    }
+
+    // A changed paragraph: one flow with removed words struck through and
+    // added words underlined.
+    function addPairParts(parent, row) {
+      var op = state.result.ops[row.entries[0].op];
+      var parts;
+      if (state.detail === 'lines') {
+        parts = [{ type: 'removed', a: op.a[0] }, { type: 'added', b: op.b[0] }];
+      } else if (state.detail === 'chars') {
+        win.Rows.segments(row.entries[0], state.result, 'chars');
+        parts = op.inlineChars;
+      } else {
+        parts = op.inline;
+      }
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        var text = (p.type === 'removed' ? p.a : p.b).replace(/(\r\n|\r|\n)$/, '');
+        if (!text) continue;
+        if (p.type === 'equal' || p.ignored) { addText(parent, text); continue; }
+        var mark = el(p.type === 'removed' ? 'del' : 'ins', 'word');
+        addText(mark, text);
+        parent.appendChild(mark);
+      }
+    }
+
+    function firstWords(text) {
+      var words = text.trim().split(/\s+/).slice(0, 6).join(' ');
+      return words.length < text.trim().length ? words + '\u2026' : words;
+    }
+
+    function buildRedline(e, row, i) {
+      e.classList.add('redline-row');
+      var wrap = el('div', 'redline');
+      wrap.setAttribute('role', 'cell');
+      if (row.fold) {
+        var f = el('div', 'redline-fold');
+        f.appendChild(el('span', 'fold-label', plural(row.count, 'unchanged paragraph', 'unchanged paragraphs')));
+        var b = showButton('fold', 'Show ' + plural(row.count, 'unchanged paragraph', 'unchanged paragraphs'));
+        b.setAttribute('data-key', row.key);
+        f.appendChild(b);
+        wrap.appendChild(f);
+      } else if (row.redline === 'para') {
+        var p = el('p', 'para');
+        p.appendChild(el('span', 'sr-only nocopy', win.Rows.label(row.entries[0]) + '. '));
+        var t = el('span', 'text');
+        addText(t, row.entries[0].text);
+        p.appendChild(t);
+        wrap.appendChild(p);
+      } else if (row.redline === 'pair') {
+        var q = el('p', 'para');
+        q.appendChild(el('span', 'sr-only nocopy', 'Changed paragraph, old line ' + row.entries[0].a + ', new line ' + row.entries[1].b + '. '));
+        var tq = el('span', 'text');
+        addPairParts(tq, row);
+        q.appendChild(tq);
+        wrap.appendChild(q);
+        e.classList.add('pair');
+      } else if (row.redline === 'block') {
+        var box = el('div', 'box ' + row.kind);
+        var sign = el('span', 'sign', row.kind === 'added' ? '+' : '\u2212');
+        sign.setAttribute('aria-hidden', 'true');
+        box.appendChild(sign);
+        var body = el('div', 'box-body');
+        for (var k = 0; k < row.entries.length; k++) {
+          var en = row.entries[k];
+          var para = el('p', '');
+          para.appendChild(el('span', 'sr-only nocopy', win.Rows.label(en) + '. '));
+          var tx = el('span', 'text');
+          addText(tx, en.text);
+          para.appendChild(tx);
+          body.appendChild(para);
+        }
+        box.appendChild(body);
+        wrap.appendChild(box);
+        e.classList.add(row.kind);
+      } else if (row.redline === 'move') {
+        var bar = el('div', 'move-bar');
+        var s2 = el('span', 'sign', '\u2195');
+        s2.setAttribute('aria-hidden', 'true');
+        bar.appendChild(s2);
+        var m = state.layout.moves[row.moveId];
+        var other = row.role === 'from' ? m.to : m.from;
+        var line = otherLineNo(other, row.role === 'from' ? 'to' : 'from');
+        bar.appendChild(el('span', 'move-text', '\u201c' + firstWords(row.entries[0].text) + '\u201d ' +
+          (row.role === 'to' ? 'moved here from line ' + line : 'moved to line ' + line)));
+        var jump = el('button', 'move-link nocopy', row.role === 'to' ? 'Go to the old place' : 'Go to the new place');
+        jump.type = 'button';
+        jump.setAttribute('data-target', String(other));
+        jump.setAttribute('data-move', String(row.moveId));
+        bar.appendChild(jump);
+        var key = row.moveId + row.role;
+        var shown = state.shownMoves.has(key);
+        var toggle = showButton('show-move', (shown ? 'Hide' : 'Show') + ' the moved paragraphs');
+        toggle.textContent = shown ? 'Hide' : 'Show';
+        toggle.setAttribute('data-move-key', key);
+        toggle.setAttribute('aria-expanded', String(shown));
+        bar.appendChild(toggle);
+        if (shown) {
+          var lines = el('div', 'moved-lines');
+          for (var x = 0; x < row.entries.length; x++) {
+            var mp = el('p', 'para');
+            var mt = el('span', 'text');
+            addText(mt, row.entries[x].text);
+            mp.appendChild(mt);
+            lines.appendChild(mp);
+          }
+          bar.appendChild(lines);
+        }
+        wrap.appendChild(bar);
+        e.classList.add('moved');
+      }
+      e.appendChild(wrap);
+      if (row.change >= 0) e.setAttribute('data-change', String(row.change));
+      e.style.top = offsets[i] + 'px';
+      return e;
     }
 
     function build(i) {
@@ -186,14 +319,15 @@ var DiffView = (function (win) {
       e.setAttribute('role', 'row');
       e.setAttribute('aria-rowindex', String(i + 1));
       e.setAttribute('data-index', String(i));
+      if (row.redline || (row.fold && row.unit === 'paragraph')) return buildRedline(e, row, i);
       if (row.fold) {
+        // One quiet row: "⋯ 42 unchanged lines · Show".
         e.classList.add('fold-row');
-        var b = el('button', 'fold nocopy', '\u22ef ' + row.count + ' unchanged line' + (row.count === 1 ? '' : 's'));
-        b.type = 'button';
-        b.setAttribute('data-key', row.key);
-        b.setAttribute('aria-label', 'Show ' + row.count + ' unchanged line' + (row.count === 1 ? '' : 's'));
         var wrap = el('span', 'code');
         wrap.setAttribute('role', 'cell');
+        wrap.appendChild(el('span', 'fold-label', '\u22ef ' + plural(row.count, 'unchanged line', 'unchanged lines')));
+        var b = showButton('fold', 'Show ' + plural(row.count, 'unchanged line', 'unchanged lines'));
+        b.setAttribute('data-key', row.key);
         wrap.appendChild(b);
         e.appendChild(wrap);
       } else if ('left' in row) {
@@ -275,10 +409,13 @@ var DiffView = (function (win) {
         var want = offsets[anchor] + anchorShift;
         if (Math.abs(want - viewport.scrollTop) > 0.5) viewport.scrollTop = want;
         placeBox();
+        mapDirty = true;
         // Heights moved rows: draw again for what is now on screen.
         schedule();
       }
       placeBox();
+      if (mapDirty) drawMap();
+      else placeFrame();
     }
 
     function schedule() {
@@ -297,12 +434,18 @@ var DiffView = (function (win) {
 
     // Shows a layout. keepRow: a row index to keep at the same place on
     // screen (for redrawing after a fold opens or the detail changes).
-    function show(layout, result, detail, mode, keepRow, showWs) {
+    // options: { showWs, font ('mono' | 'proportional') }.
+    function show(layout, result, detail, mode, keepRow, options) {
+      options = options || {};
       var keepAt = 0;
       if (keepRow !== undefined && keepRow >= 0 && keepRow < n) keepAt = offsets[keepRow] - viewport.scrollTop;
       var digits = String(Math.max(9, lastLine(result))).length;
-      state = { layout: layout, result: result, detail: detail, mode: mode, digits: digits, showWs: !!showWs };
-      viewport.classList.toggle('show-ws', !!showWs);
+      var shownMoves = state && state.layout === layout ? state.shownMoves : new Set();
+      state = { layout: layout, result: result, detail: detail, mode: mode, digits: digits, showWs: !!options.showWs,
+        font: options.font || 'mono', shownMoves: shownMoves, kinds: win.Rows.changeKinds(layout), options: options };
+      viewport.classList.toggle('show-ws', !!options.showWs);
+      viewport.classList.toggle('font-proportional', state.font === 'proportional');
+      viewport.classList.toggle('mode-redline', mode === 'redline');
       live.forEach(function (node) { node.remove(); });
       live.clear();
       n = layout.rows.length;
@@ -319,6 +462,7 @@ var DiffView = (function (win) {
       if (current >= layout.changes.length) current = -1;
       if (keepRow !== undefined && keepRow >= 0 && keepRow < n) viewport.scrollTop = offsets[keepRow] - keepAt;
       draw();
+      drawMap();
     }
 
     function lastLine(result) {
@@ -361,6 +505,81 @@ var DiffView = (function (win) {
       live.clear();
       canvas.style.height = '0px';
       box.hidden = true;
+      if (map) map.hidden = true;
+    }
+
+    // ---------- Change map ----------
+    // A slim strip beside the list with a mark per change, scaled to the
+    // whole list (estimated heights until rows are drawn), and a frame
+    // for the part on screen. Drawn on a canvas, so 100,000 lines cost the
+    // same as 100.
+
+    var map = hooks.map || null;
+    var mapCanvas = map ? map.querySelector('canvas') : null;
+    var mapFrame = map ? map.querySelector('.map-frame') : null;
+    var mapDirty = false;
+    var marks = [];
+
+    function color(name) {
+      return win.getComputedStyle(map).getPropertyValue(name).trim();
+    }
+
+    function drawMap() {
+      mapDirty = false;
+      if (!map) return;
+      map.hidden = !state || !state.layout.changes.length;
+      if (map.hidden) return;
+      var h = map.clientHeight;
+      var w = map.clientWidth;
+      var ratio = win.devicePixelRatio || 1;
+      mapCanvas.width = Math.max(1, Math.round(w * ratio));
+      mapCanvas.height = Math.max(1, Math.round(h * ratio));
+      var ctx = mapCanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      marks = win.Rows.mapMarks(state.layout.changes, state.kinds, offsets, h, 3);
+      var fills = { added: color('--added-text'), removed: color('--removed-text'), changed: color('--map-changed') };
+      for (var i = 0; i < marks.length; i++) {
+        var m = marks[i];
+        if (m.kind === 'moved') {
+          ctx.strokeStyle = color('--move-border');
+          ctx.lineWidth = 1;
+          ctx.strokeRect(2.5, m.y + 0.5, w - 5, Math.max(2, m.h - 1));
+        } else {
+          ctx.fillStyle = fills[m.kind];
+          ctx.fillRect(2, m.y, w - 4, m.h);
+        }
+      }
+      placeFrame();
+    }
+
+    function placeFrame() {
+      if (!map || map.hidden || !state) return;
+      var total = offsets[n] || 1;
+      var h = map.clientHeight;
+      mapFrame.style.top = (viewport.scrollTop / total) * h + 'px';
+      mapFrame.style.height = Math.max(6, Math.min(h, (viewport.clientHeight / total) * h)) + 'px';
+    }
+
+    if (map) {
+      map.addEventListener('click', function (e) {
+        if (!state) return;
+        var y = e.clientY - map.getBoundingClientRect().top;
+        // A mark under the pointer: go to that change.
+        for (var i = 0; i < marks.length; i++) {
+          if (y >= marks[i].y - 3 && y <= marks[i].y + marks[i].h + 3) {
+            if (hooks.onMapChange) hooks.onMapChange(marks[i].change);
+            return;
+          }
+        }
+        var total = offsets[n] || 1;
+        viewport.scrollTop = Math.max(0, (y / map.clientHeight) * total - viewport.clientHeight / 2);
+      });
+      // Colors follow the theme.
+      new win.MutationObserver(function () { if (state) drawMap(); })
+        .observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      if (win.ResizeObserver) new win.ResizeObserver(function () { if (state) drawMap(); }).observe(map);
     }
 
     // ---------- Events ----------
@@ -372,7 +591,7 @@ var DiffView = (function (win) {
         if (!state || Math.abs(viewport.clientWidth - lastWidth) < 1) return;
         lastWidth = viewport.clientWidth;
         var top = find(offsets, n, viewport.scrollTop);
-        show(state.layout, state.result, state.detail, state.mode, top, state.showWs);
+        show(state.layout, state.result, state.detail, state.mode, top, state.options);
       }).observe(viewport);
     }
 
@@ -380,6 +599,18 @@ var DiffView = (function (win) {
       var t = e.target.closest ? e.target.closest('button') : null;
       if (!t || !viewport.contains(t)) return;
       if (t.classList.contains('fold') && hooks.onFold) hooks.onFold(t.getAttribute('data-key'), Number(t.closest('.row').getAttribute('data-index')));
+      if (t.classList.contains('show-move')) {
+        var key = t.getAttribute('data-move-key');
+        if (state.shownMoves.has(key)) state.shownMoves.delete(key); else state.shownMoves.add(key);
+        var at = Number(t.closest('.row').getAttribute('data-index'));
+        var old = live.get(at);
+        live.delete(at);
+        if (old) old.remove();
+        draw();
+        var again = live.get(at);
+        var b2 = again && again.querySelector('.show-move');
+        if (b2) b2.focus();
+      }
       if (t.classList.contains('move-link')) {
         var target = Number(t.getAttribute('data-target'));
         var id = t.getAttribute('data-move');
@@ -417,6 +648,11 @@ var DiffView = (function (win) {
       for (var i = i0; i <= i1; i++) {
         var row = state.layout.rows[i];
         if (row.fold) continue;
+        if (row.redline) {
+          // Redline rows copy whole: the new text of each paragraph.
+          out.push(row.redline === 'pair' ? row.entries[1].text : row.entries.map(function (x) { return x.text; }).join('\n'));
+          continue;
+        }
         var entry = side ? row[side] : row;
         if (!entry) continue;
         var text = entry.text;
@@ -449,6 +685,8 @@ var DiffView = (function (win) {
       rowElement: rowElement,
       drawNow: draw,
       selectionText: selectionText,
+      marks: function () { return marks.slice(); },
+      offsets: function () { return offsets; },
       stats: function () { return { rows: n, live: live.size, height: offsets[n] }; }
     };
   }

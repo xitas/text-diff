@@ -14,7 +14,11 @@ test('the page is labelled and shows typed text safely', async ({ page }) => {
   await expect(a).toBeVisible();
   await expect(b).toBeVisible();
   await expect(page.getByRole('group', { name: 'Theme' }).getByRole('button')).toHaveCount(3);
-  await expect(page.getByRole('region', { name: 'Results' })).toContainText('Results will appear here.');
+  await expect(page.getByText('Stays on this device')).toBeVisible();
+  // Before comparing: empty panes with a drop area, and no results yet.
+  await expect(page.locator('#drop-a')).toContainText('Paste text, or drop a file here');
+  await expect(page.locator('#source-a')).toHaveText('empty');
+  await expect(page.locator('#results')).toBeHidden();
 
 
   // Typed text is never parsed as HTML.
@@ -44,9 +48,14 @@ test('keyboard only: everything is reachable in order with a visible focus ring'
   }
   expect(order.map((o) => o.name)).toEqual([
     'Skip to content', 'System theme', 'Light theme', 'Dark theme',
-    'Open file for the original text', 'text-a', 'Open file for the changed text', 'text-b', 'compare',
+    'Open file for the original text', 'text-a', 'Try an example', 'Swap sides', 'Clear both',
   ]);
-  for (const o of order) expect(o.ring, `focus ring of ${o.name}`).toBeGreaterThanOrEqual(3);
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab');
+    order.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.id || document.activeElement.textContent.trim()));
+  }
+  expect(order.slice(9)).toEqual(['Open file for the changed text', 'text-b', 'Try an example', 'options-toggle', 'compare']);
+  for (const o of order.slice(0, 9)) expect(o.ring, `focus ring of ${o.name}`).toBeGreaterThanOrEqual(3);
 
   // Theme buttons work from the keyboard.
   await page.getByRole('button', { name: 'Light theme' }).focus();
@@ -61,19 +70,26 @@ for (const [name, width, height] of [['desktop', 1280, 800], ['phone', 390, 844]
   test(`layout at ${name} width`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('./');
-    const a = await page.locator('#text-a').boundingBox();
-    const b = await page.locator('#text-b').boundingBox();
     if (name === 'desktop') {
+      const a = await page.locator('#text-a').boundingBox();
+      const b = await page.locator('#text-b').boundingBox();
       expect(Math.abs(a.y - b.y)).toBeLessThan(2);
       expect(b.x).toBeGreaterThan(a.x + a.width);
+      await expect(page.getByRole('tab', { name: 'Original' })).toBeHidden();
     } else {
-      expect(b.y).toBeGreaterThan(a.y + a.height);
-      expect(Math.abs(a.x - b.x)).toBeLessThan(2);
+      // One pane at a time, picked with tabs.
+      await expect(page.getByRole('tab', { name: 'Original' })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#text-a')).toBeVisible();
+      await expect(page.locator('#text-b')).toBeHidden();
+      await page.getByRole('tab', { name: 'Changed' }).click();
+      await expect(page.locator('#text-b')).toBeVisible();
+      await expect(page.locator('#text-a')).toBeHidden();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const visible = (els) => els.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().toJSON());
     for (const box of await page.locator('button').evaluateAll(visible)) {
-      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      // Touch targets: 44px on a phone, 24px (WCAG 2.2 AA) with a mouse.
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(name === 'phone' ? 44 : 24);
     }
   });
 }

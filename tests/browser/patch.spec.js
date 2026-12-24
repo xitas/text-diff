@@ -7,8 +7,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { test, expect } = require('@playwright/test');
 const { applyPatch } = require('../helpers/apply-patch.js');
+const { openMenu } = require('./helpers.js');
 
 async function download(page) {
+  await openMenu(page);
   const wait = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download patch' }).click();
   const d = await wait;
@@ -42,6 +44,7 @@ test('Copy patch puts the same patch on the clipboard', async ({ page }) => {
   await page.locator('#text-a').fill('alpha\nbeta\n');
   await page.locator('#text-b').fill('alpha\ngamma\n');
   await expect(page.locator('#summary')).not.toHaveText('');
+  await openMenu(page);
   await page.getByRole('button', { name: 'Copy patch' }).click();
   await expect(page.locator('#status')).toHaveText('Patch copied.');
   const copied = await page.evaluate(() => window.__copied);
@@ -81,6 +84,7 @@ test('identical texts: no patch, and the buttons say so', async ({ page }) => {
   await page.locator('#text-a').fill('same\n');
   await page.locator('#text-b').fill('same\n');
   await expect(page.locator('#summary')).toHaveText('The texts are identical');
+  await openMenu(page);
   await expect(page.getByRole('button', { name: 'Download patch' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Copy patch' })).toBeDisabled();
   await expect(page.locator('#patch-note')).toHaveText('The texts are exactly the same, so there is no patch.');

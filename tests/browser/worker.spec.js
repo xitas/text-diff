@@ -3,7 +3,7 @@
 // can start): progress, Cancel, newer-wins, and loading from file://.
 const { test, expect } = require('@playwright/test');
 const B = require('../helpers/bench-texts.js');
-const { FILE_URL } = require('./helpers.js');
+const { FILE_URL, compareNow } = require('./helpers.js');
 
 test.describe.configure({ timeout: 60000 });
 
@@ -26,7 +26,7 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
 
     test('a slow comparison shows progress, keeps the page responsive and finishes', async ({ page }) => {
       await load(page, SLOW.a, SLOW.b);
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await expect(page.locator('#progress')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
       await expect(page.locator('#progress-text')).toHaveText(/^Comparing/);
@@ -60,23 +60,23 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
       await page.locator('#text-b').fill('two\n');
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
       await load(page, SLOW.a, SLOW.b);
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await page.getByRole('button', { name: 'Cancel' }).click();
       await expect(page.locator('#progress')).toBeHidden();
       await expect(page.locator('#status')).toHaveText('Comparison cancelled.');
       expect(await page.evaluate(() => App.busy())).toBe(false);
       // A fresh comparison works after cancelling.
       await load(page, 'x\ny\n', 'x\nz\n');
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
       await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'worker' : 'page');
     });
 
     test('a newer comparison wins over an older one still running', async ({ page }) => {
       await load(page, SLOW.a, SLOW.b);
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await load(page, 'alpha\nbeta\n', 'alpha\ngamma\n');
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
       // Give the slow job time to finish; its result must not appear.
       await page.waitForFunction(() => !App.busy());
@@ -85,9 +85,9 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
       // A large newer comparison also replaces a large older one.
       const big = B.code10k();
       await load(page, SLOW.a, SLOW.b);
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await load(page, big.a, big.b);
-      await page.getByRole('button', { name: 'Compare' }).click();
+      await compareNow(page);
       await page.waitForFunction(() => !App.busy());
       await expect(page.locator('#summary')).toHaveText(/changed/);
       expect(await page.evaluate(() => App.state().result.ops.length)).toBeLessThan(20000);
@@ -112,7 +112,7 @@ test('from file://, a worker runs: the file worker, or in Chromium a Blob worker
   await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
   const big = B.code10k();
   await load(page, big.a, big.b);
-  await page.getByRole('button', { name: 'Compare' }).click();
+  await compareNow(page);
   await page.waitForFunction(() => !App.busy());
   await expect(page.locator('#summary')).toHaveText(/changed/);
   expect(errors).toEqual([]);

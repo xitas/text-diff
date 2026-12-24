@@ -67,12 +67,38 @@ async function waitForStored(page, key, value) {
 
 const { SAMPLE, LONG } = require('../helpers/sample.js');
 
-// Fills both boxes and compares.
+// Unfolds the text panes if the results screen has folded them.
+async function editTexts(page) {
+  if (await page.evaluate(() => App.screen()) === 'results') await page.getByRole('button', { name: 'Edit texts' }).click();
+  await expect(page.locator('#editors')).toBeVisible();
+}
+
+// Fills both boxes and compares (the panes fold into the file bar).
 async function compareSample(page, a = SAMPLE.a, b = SAMPLE.b) {
+  await editTexts(page);
   await page.locator('#text-a').fill(a);
   await page.locator('#text-b').fill(b);
-  await page.getByRole('button', { name: 'Compare' }).click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await expect(page.locator('#summary')).not.toHaveText('');
+}
+
+// Presses Compare, unfolding the panes first if the results hid them.
+async function compareNow(page) {
+  await editTexts(page);
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+}
+
+// Opens the ⋯ menu of less-used actions.
+async function openMenu(page) {
+  if (await page.locator('#more-menu').isHidden()) await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.locator('#more-menu')).toBeVisible();
+}
+
+// Opens the comparison options (from the Compare bar).
+async function openOptions(page) {
+  await editTexts(page);
+  if (await page.locator('#options').isHidden()) await page.locator('#options-toggle').click();
+  await expect(page.locator('#options')).toBeVisible();
 }
 
 // Picks a segmented choice (view, detail) by clicking its visible label, as
@@ -132,6 +158,6 @@ function showFold(page, n = 0) {
 }
 
 module.exports = {
-  FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose,
+  FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose, editTexts, openMenu, openOptions, compareNow,
   layoutModel, foldCounts, showRow, showFold,
 };
