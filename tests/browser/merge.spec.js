@@ -27,6 +27,8 @@ test('merge: decide, edit by hand, undo, and download the bytes of the changed f
   const bar = page.locator('#merge-bar');
   await expect(bar).toBeVisible();
   await expect(page.locator('#merge-count')).toHaveText('0 of 3 decided');
+  // No ignore option: no note about ignored differences.
+  await expect(page.locator('#merge-ignore-note')).toBeHidden();
   const merged = page.locator('#merged');
   await expect(merged).toHaveValue('title\nold line\nkeep\nremoved\nend\n');
   // Decide each change.
@@ -78,6 +80,7 @@ test('merge on a phone: a Merged result tab; documents get a note instead', asyn
   await openMenu(page);
   await page.getByRole('button', { name: 'Merge' }).click();
   await expect(page.locator('#merged')).toBeHidden();
+  await expect(page.locator('#merge-ignore-note')).toBeHidden();
   await page.getByRole('tab', { name: 'Merged result' }).click();
   await expect(page.locator('#merged')).toBeVisible();
   await expect(page.locator('#diff')).toBeHidden();
@@ -105,4 +108,17 @@ test('merge on a phone: a Merged result tab; documents get a note instead', asyn
   await page.locator('#diff').focus();
   await page.keyboard.press('m');
   await expect(page.locator('#merge-bar')).toBeHidden();
+});
+
+test('with an ignore option on, the merge says ignored differences use the changed text', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#options-toggle').click();
+  await page.getByLabel('Upper and lower case').check();
+  await page.locator('#text-a').fill('Same Words\nold\n');
+  await page.locator('#text-b').fill('same words\nnew\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await page.locator('#diff').focus();
+  await page.keyboard.press('m');
+  await expect(page.locator('#merge-ignore-note')).toHaveText('Ignored differences use the changed text');
+  await expect(page.locator('#merged')).toHaveValue('same words\nold\n');
 });

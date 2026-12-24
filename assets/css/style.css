@@ -1536,6 +1536,11 @@ ins.word {
   font-weight: 600;
 }
 
+.merge-note {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
 .merge-bar .confirm {
   flex-basis: 100%;
 }

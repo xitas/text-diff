@@ -542,6 +542,8 @@ var App = (function (win) {
     if (!merging) return;
     var count = $('merge-count');
     count.textContent = merging.decided() + ' of ' + merging.total + ' decided';
+    // Lines an ignore option hides take the changed text; say so quietly.
+    $('merge-ignore-note').hidden = !win.Settings.describe(settings).ignored.length;
     $('merge-undo').disabled = !merging.canUndo();
     $('merge-redo').disabled = !merging.canRedo();
   }
