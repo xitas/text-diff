@@ -85,13 +85,16 @@ test('navigation outline and a change map click', async ({ page }) => {
   expect(frame.height).toBeGreaterThan(5);
 });
 
-test('Redline: proportional, readable width, inline word changes, blocks, move bar and folds', async ({ page }) => {
+test('Redline: joined paragraphs, inline word changes, blocks, move bar, folds and navigation', async ({ page }) => {
   await page.goto('./');
-  const keep = Array.from({ length: 20 }, (_, i) => `Unchanged paragraph number ${i + 1} stays exactly as it was.`);
-  // Long enough (64 visible characters) to count as a moved paragraph.
-  const moved = 'Section nine on termination moved to the end of the whole agreement for clarity and order.';
-  const a = [moved, ...keep.slice(0, 10), 'The Client shall pay each invoice within thirty days.', ...keep.slice(10), ''].join('\n');
-  const b = [...keep.slice(0, 10), 'The Client shall pay each invoice within forty-five days.', 'The Supplier may suspend the services after notice.', ...keep.slice(10), moved, ''].join('\n');
+  // Hard-wrapped prose: each paragraph is two or three lines, with blank
+  // lines between paragraphs, and a list whose items stay apart.
+  const keep = Array.from({ length: 20 }, (_, i) => `Unchanged paragraph number ${i + 1} stays\nexactly as it was before.`);
+  const moved = 'Section nine on termination moved to the end of the whole\nagreement, for clarity and for a better order of reading.';
+  const pay = (days) => `The Client shall pay each invoice\nwithin ${days} days of receiving it\nby bank transfer to the Supplier.`;
+  const list = '- first item\n- second item';
+  const a = [moved, ...keep.slice(0, 10), pay('thirty'), list, ...keep.slice(10), ''].join('\n\n');
+  const b = [...keep.slice(0, 10), pay('forty-five'), 'The Supplier may suspend the services\nafter written notice.', list, ...keep.slice(10), moved, ''].join('\n\n');
   await page.locator('#text-a').fill(a);
   await page.locator('#text-b').fill(b);
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
@@ -102,20 +105,45 @@ test('Redline: proportional, readable width, inline word changes, blocks, move b
   expect(font).not.toMatch(/mono|Consolas/i);
   const width = await view.locator('.redline').first().evaluate((e) => e.getBoundingClientRect().width);
   expect(width).toBeLessThanOrEqual(44 * 16 + 1);
-  // A changed paragraph: removed words struck through, added underlined.
+  // "n of N" and the outline walk the changes in order, each onto its row.
+  const total = await page.evaluate(() => App.state().layout.changes.length);
+  expect(total).toBe(4);
+  for (let i = 0; i < total; i++) {
+    await page.locator('#next').click();
+    await expect(page.locator('#position')).toHaveText(`${i + 1} of ${total}`);
+    await expect(view.locator(`.row[data-change="${i}"]`).first()).toBeInViewport();
+  }
+  // A changed paragraph: its three lines joined, removed words struck
+  // through and added words underlined.
   const pair = view.locator('.redline-row.pair');
+  await expect(pair).toHaveCount(1);
+  await expect(pair.locator('.text')).toHaveText('The Client shall pay each invoice within thirtyforty-five days of receiving it by bank transfer to the Supplier.');
   await expect(pair.locator('del.word')).toHaveText(['thirty']);
   await expect(pair.locator('ins.word')).toHaveText(['forty-five']);
-  // An added paragraph in a rounded box with +.
+  await expect(pair.locator('.sr-only')).toHaveText('Changed paragraph, old lines 34\u201336, new lines 31\u201333. ');
+  // An added paragraph, joined, in a rounded box with +.
   const added = view.locator('.box.added');
   await expect(added.locator('.sign')).toHaveText('+');
-  await expect(added).toContainText('The Supplier may suspend');
-  // A moved block is a bar that links to its other place.
-  await expect(view.locator('.move-bar').last()).toContainText('\u201cSection nine on termination moved to\u2026\u201d moved here from line 1');
-  await view.locator('.move-bar').last().getByRole('button', { name: 'Show the moved paragraphs' }).click();
-  await expect(view.locator('.move-bar').last().locator('.moved-lines')).toContainText(moved);
-  // Unchanged runs fold into "N unchanged paragraphs".
+  await expect(added.locator('p .text')).toHaveText(['The Supplier may suspend the services after written notice.']);
+  // A moved block is a bar that names its old line and links to it.
+  const bar = view.locator('.move-bar').last();
+  await expect(bar).toContainText('\u201cSection nine on termination moved to\u2026\u201d moved here from line 1');
+  await bar.getByRole('button', { name: 'Show the moved paragraphs' }).click();
+  await expect(bar.locator('.moved-lines')).toContainText('agreement, for clarity');
+  await bar.getByRole('button', { name: 'Go to the old place' }).click();
+  await expect(view.locator('.move-bar').first()).toBeInViewport();
+  await expect(view.locator('.move-bar').first()).toContainText('moved to line ');
+  // Unchanged runs fold into "N unchanged paragraphs"; list items count
+  // one each.
   await expect(view.locator('.redline-fold').first()).toContainText(/\d+ unchanged paragraphs/);
+  await expect(view.locator('.redline .para .text').filter({ hasText: /item$/ })).toHaveText(['first item', 'second item'].map((x) => `- ${x}`));
+  // The change map has one mark per change; clicking one jumps to it.
+  const marks = await page.evaluate(() => App.state().view.marks());
+  expect(marks.map((m) => m.change)).toEqual([0, 1, 2, 3]);
+  const box = await page.locator('#change-map').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + marks[1].y + marks[1].h / 2);
+  await expect(page.locator('#position')).toHaveText(`2 of ${total}`);
+  await expect(pair).toBeInViewport();
   // Line numbers stay monospace in other views; the font can be chosen.
   await openMenu(page);
   await page.getByLabel('Monospace').check();

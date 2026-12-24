@@ -198,15 +198,13 @@ var DiffView = (function (win) {
       return b;
     }
 
-    // A changed paragraph: one flow with removed words struck through and
-    // added words underlined.
-    function addPairParts(parent, row) {
-      var op = state.result.ops[row.entries[0].op];
+    // The word changes of one changed line pair, in one flow.
+    function addOpParts(parent, op, first) {
       var parts;
       if (state.detail === 'lines') {
         parts = [{ type: 'removed', a: op.a[0] }, { type: 'added', b: op.b[0] }];
       } else if (state.detail === 'chars') {
-        win.Rows.segments(row.entries[0], state.result, 'chars');
+        win.Rows.segments(first, state.result, 'chars');
         parts = op.inlineChars;
       } else {
         parts = op.inline;
@@ -220,6 +218,31 @@ var DiffView = (function (win) {
         addText(mark, text);
         parent.appendChild(mark);
       }
+    }
+
+    // A changed paragraph: its lines joined into one flow, with removed
+    // words struck through and added words underlined.
+    function addPairParts(parent, row) {
+      for (var i = 0; i < row.entries.length; i++) {
+        var e = row.entries[i];
+        if (i > 0) parent.appendChild(doc.createTextNode(' '));
+        if (e.pair) {
+          addOpParts(parent, state.result.ops[e.op], e);
+          if (row.entries[i + 1] && row.entries[i + 1].op === e.op) i++;
+        } else if (e.kind === 'same') {
+          addText(parent, e.text);
+        } else {
+          var mark = el(e.kind === 'removed' ? 'del' : 'ins', 'word');
+          addText(mark, e.text);
+          parent.appendChild(mark);
+        }
+      }
+    }
+
+    // A paragraph's lines as one line of text (one line keeps its indent).
+    function joined(entries) {
+      if (entries.length === 1) return entries[0].text;
+      return entries.map(function (x) { return x.text.trim(); }).join(' ');
     }
 
     function firstWords(text) {
@@ -240,14 +263,14 @@ var DiffView = (function (win) {
         wrap.appendChild(f);
       } else if (row.redline === 'para') {
         var p = el('p', 'para');
-        p.appendChild(el('span', 'sr-only nocopy', win.Rows.label(row.entries[0]) + '. '));
+        p.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel('same', row.entries) + '. '));
         var t = el('span', 'text');
-        addText(t, row.entries[0].text);
+        addText(t, joined(row.entries));
         p.appendChild(t);
         wrap.appendChild(p);
       } else if (row.redline === 'pair') {
         var q = el('p', 'para');
-        q.appendChild(el('span', 'sr-only nocopy', 'Changed paragraph, old line ' + row.entries[0].a + ', new line ' + row.entries[1].b + '. '));
+        q.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel('changed', row.entries) + '. '));
         var tq = el('span', 'text');
         addPairParts(tq, row);
         q.appendChild(tq);
@@ -259,12 +282,11 @@ var DiffView = (function (win) {
         sign.setAttribute('aria-hidden', 'true');
         box.appendChild(sign);
         var body = el('div', 'box-body');
-        for (var k = 0; k < row.entries.length; k++) {
-          var en = row.entries[k];
+        for (var k = 0; k < row.paras.length; k++) {
           var para = el('p', '');
-          para.appendChild(el('span', 'sr-only nocopy', win.Rows.label(en) + '. '));
+          para.appendChild(el('span', 'sr-only nocopy', win.Rows.paragraphLabel(row.kind, row.paras[k]) + '. '));
           var tx = el('span', 'text');
-          addText(tx, en.text);
+          addText(tx, joined(row.paras[k]));
           para.appendChild(tx);
           body.appendChild(para);
         }
@@ -650,7 +672,9 @@ var DiffView = (function (win) {
         if (row.fold) continue;
         if (row.redline) {
           // Redline rows copy whole: the new text of each paragraph.
-          out.push(row.redline === 'pair' ? row.entries[1].text : row.entries.map(function (x) { return x.text; }).join('\n'));
+          // A changed paragraph copies as its new text.
+          var keep = row.redline === 'pair' ? row.entries.filter(function (x) { return x.side === 'b' || x.kind === 'same'; }) : row.entries;
+          out.push(keep.map(function (x) { return x.text; }).join('\n'));
           continue;
         }
         var entry = side ? row[side] : row;

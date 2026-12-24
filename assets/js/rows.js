@@ -10,12 +10,14 @@
  * - 'changes' like inline, but unchanged runs fold down to `context` lines
  *             next to each change; the rest becomes one fold row, unless its
  *             key is in `expanded`.
- * - 'redline' one column of paragraphs (a paragraph is a non-blank line):
- *             a changed pair is one paragraph with its word changes inline,
- *             runs of added or of removed paragraphs are one block, a moved
- *             block is one bar, and unchanged paragraphs fold like 'changes'
- *             (blank lines are not shown). Rows: { redline: 'para' | 'pair'
- *             | 'block' | 'move', entries, kind ('added' | 'removed' for a
+ * - 'redline' one column of paragraphs: consecutive prose lines join into
+ *             one, split at blank lines; list items, headings, quotes and
+ *             code stay their own. A changed paragraph shows its changes
+ *             inline, runs of added or of removed paragraphs are one block,
+ *             a moved block is one bar, and unchanged paragraphs fold like
+ *             'changes' (blank lines are not shown). Rows: { redline: 'para'
+ *             | 'pair' | 'block' | 'move', entries (its lines in order),
+ *             paras (a block's paragraphs), kind ('added' | 'removed' for a
  *             block), role ('from' | 'to' for a move), moveId, change }.
  *
  * A line entry: { kind: 'same' | 'removed' | 'added' | 'ignored',
@@ -200,6 +202,96 @@
 
   // ---------- Redline ----------
 
+  // Lines that always stay their own paragraph: list items, headings,
+  // quotes and indented code. Fences (``` or ~~~) open and close code
+  // blocks, whose lines also stay apart.
+  var OWN_LINE = /^(?: {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)| {0,3}#{1,6}(?:\s|$)| {0,3}>| {4}|\t)/;
+  var FENCE = /^ {0,3}(?:```|~~~)/;
+
+  // Paragraph number of each line (without its ending), or -1 for a blank
+  // line. Consecutive prose lines share one; a blank line ends it.
+  function paragraphs(texts) {
+    var ids = new Int32Array(texts.length);
+    var id = -1;
+    var joinable = false;
+    var fence = false;
+    for (var i = 0; i < texts.length; i++) {
+      var t = texts[i];
+      if (FENCE.test(t)) { fence = !fence; ids[i] = ++id; joinable = false; continue; }
+      if (t.trim() === '') { ids[i] = -1; joinable = false; continue; }
+      if (fence || OWN_LINE.test(t)) { ids[i] = ++id; joinable = false; continue; }
+      if (!joinable) id++;
+      ids[i] = id;
+      joinable = true;
+    }
+    return ids;
+  }
+
+  // Paragraph numbers for both texts, rebuilt from the ops.
+  function sideParagraphs(ops) {
+    var a = [];
+    var b = [];
+    for (var k = 0; k < ops.length; k++) {
+      var op = ops[k];
+      for (var i = 0; i < op.a.length; i++) a[op.aStart + i] = strip(op.a[i]);
+      for (var j = 0; j < op.b.length; j++) b[op.bStart + j] = strip(op.b[j]);
+    }
+    for (var x = 0; x < a.length; x++) if (a[x] === undefined) a[x] = '';
+    for (var y = 0; y < b.length; y++) if (b[y] === undefined) b[y] = '';
+    return { a: paragraphs(a), b: paragraphs(b) };
+  }
+
+  // Splits the result into units, in order: moved blocks, and paragraphs
+  // made of the lines linked to one paragraph of text A or of text B. A
+  // paragraph whose lines were rewritten in place stays one unit.
+  function redlineUnits(result) {
+    var ops = result.ops;
+    var ids = sideParagraphs(ops);
+    var units = [];
+    var cur = null;
+    var change = -1;
+    var inChange = false;
+    function add(e, pa, pb) {
+      var joins = cur && !cur.move && ((pa >= 0 && pa === cur.pa) || (pb >= 0 && pb === cur.pb));
+      if (!joins) { cur = { entries: [], pa: -1, pb: -1 }; units.push(cur); }
+      cur.entries.push(e);
+      if (pa >= 0) cur.pa = pa;
+      if (pb >= 0) cur.pb = pb;
+    }
+    for (var k = 0; k < ops.length; k++) {
+      var op = ops[k];
+      var isChange = op.type !== 'equal' && !op.ignored;
+      if (isChange && !inChange) change++;
+      inChange = isChange;
+      var i;
+      if (op.ignored) continue;
+      if (op.type === 'equal') {
+        for (i = 0; i < op.b.length; i++) {
+          var s = entry('same', op, k, 'b', i, -1);
+          if (s.text.trim() !== '') add(s, ids.a[s.a - 1], ids.b[s.b - 1]);
+        }
+      } else if (op.type === 'changed') {
+        var ea = entry('removed', op, k, 'a', 0, change);
+        var eb = entry('added', op, k, 'b', 0, change);
+        // The two halves of a pair link both paragraphs.
+        add(ea, ids.a[ea.a - 1], ids.b[eb.b - 1]);
+        cur.entries.push(eb);
+      } else if (op.moveId) {
+        cur = { move: op, entries: lineEntries(op, k, change) };
+        units.push(cur);
+      } else {
+        var side = op.a.length ? 'a' : 'b';
+        var es = lineEntries(op, k, change);
+        for (i = 0; i < es.length; i++) {
+          if (es[i].text.trim() === '') continue;
+          if (side === 'a') add(es[i], ids.a[es[i].a - 1], -1);
+          else add(es[i], -1, ids.b[es[i].b - 1]);
+        }
+      }
+    }
+    return units;
+  }
+
   function lineEntries(op, k, change) {
     var out = [];
     var side = op.a.length ? 'a' : 'b';
@@ -209,50 +301,100 @@
     return out;
   }
 
+  // What a unit is: 'same', 'removed' or 'added' (all its lines), 'move',
+  // or 'changed' (a mix).
+  function unitKind(u) {
+    if (u.move) return 'move';
+    var kind = u.entries[0].pair ? 'changed' : u.entries[0].kind;
+    for (var i = 1; i < u.entries.length && kind !== 'changed'; i++) {
+      var e = u.entries[i];
+      if (e.pair || e.kind !== kind) kind = 'changed';
+    }
+    return kind;
+  }
+
+  // Diff changes (blocks of changed lines) a unit holds: [first, last].
+  function unitChanges(u) {
+    var lo = -1;
+    var hi = -1;
+    for (var i = 0; i < u.entries.length; i++) {
+      var c = u.entries[i].change;
+      if (c < 0) continue;
+      if (lo < 0) lo = c;
+      hi = c;
+    }
+    return [lo, hi];
+  }
+
   function redlineLayout(result, options) {
     var context = typeof options.context === 'number' && options.context >= 0 ? options.context : 3;
     var expanded = options.expanded || new Set();
-    var ops = result.ops;
-    var blocks = blocksOf(ops);
+    var units = redlineUnits(result);
     var rows = [];
     var changes = [];
-    var change = 0;
-    var para = function (e) { return { redline: 'para', entries: [e], change: -1 }; };
-    for (var b = 0; b < blocks.length; b++) {
-      var block = blocks[b];
-      var first = rows.length;
-      if (block.change) {
-        var group = null;
-        var flush = function () { if (group) rows.push(group); group = null; };
-        for (var n = 0; n < block.ops.length; n++) {
-          var k = block.ops[n];
-          var op = ops[k];
-          if (op.type === 'changed') {
-            flush();
-            rows.push({ redline: 'pair', change: change, entries: [entry('removed', op, k, 'a', 0, change), entry('added', op, k, 'b', 0, change)] });
-          } else if (op.moveId) {
-            flush();
-            rows.push({ redline: 'move', role: op.type === 'move-from' ? 'from' : 'to', moveId: op.moveId, change: change, entries: lineEntries(op, k, change) });
-          } else {
-            var kind = op.a.length ? 'removed' : 'added';
-            var es = lineEntries(op, k, change).filter(function (e) { return e.text.trim() !== ''; });
-            if (!es.length) continue;
-            if (!group || group.kind !== kind) { flush(); group = { redline: 'block', kind: kind, change: change, entries: [] }; }
-            for (var x = 0; x < es.length; x++) group.entries.push(es[x]);
-          }
-        }
-        flush();
-        // A block where only blank lines changed shows no paragraph.
-        if (rows.length > first) {
-          changes.push({ first: first, last: rows.length - 1 });
-          change++;
-        }
+    var lastDiff = -2; // last diff change in the rows so far
+    var run = [];
+    var para = function (u) { return { redline: 'para', entries: u.entries, change: -1 }; };
+    var flushRun = function (more) {
+      if (!run.length) return;
+      foldInto(rows, run, rows.length > 0, more, context, expanded, para, 'paragraph');
+      run = [];
+    };
+    for (var n = 0; n < units.length; n++) {
+      var u = units[n];
+      var kind = unitKind(u);
+      if (kind === 'same') {
+        u.a = u.entries[0].a;
+        u.b = u.entries[0].b;
+        run.push(u);
+        lastDiff = -2;
         continue;
       }
-      var lines = sameBlock(ops, block.ops).lines.filter(function (e) { return e.kind === 'same' && e.text.trim() !== ''; });
-      if (lines.length) foldInto(rows, lines, b > 0, b < blocks.length - 1, context, expanded, para, 'paragraph');
+      flushRun(true);
+      // One change per run of rows that share a block of changed lines.
+      var span = unitChanges(u);
+      if (span[0] !== lastDiff) changes.push({ first: rows.length, last: rows.length });
+      var id = changes.length - 1;
+      lastDiff = span[1];
+      var prev = rows[rows.length - 1];
+      for (var x = 0; x < u.entries.length; x++) u.entries[x].change = id;
+      if ((kind === 'added' || kind === 'removed') && prev && prev.redline === 'block' && prev.kind === kind && prev.change === id) {
+        prev.paras.push(u.entries);
+        prev.entries = prev.entries.concat(u.entries);
+      } else if (kind === 'added' || kind === 'removed') {
+        rows.push({ redline: 'block', kind: kind, change: id, entries: u.entries.slice(), paras: [u.entries] });
+      } else if (kind === 'move') {
+        rows.push({ redline: 'move', role: u.move.type === 'move-from' ? 'from' : 'to', moveId: u.move.moveId, change: id, entries: u.entries });
+      } else {
+        rows.push({ redline: 'pair', change: id, entries: u.entries });
+      }
+      changes[id].last = rows.length - 1;
     }
+    flushRun(false);
     return { rows: rows, changes: changes, moves: moveTargets(rows) };
+  }
+
+  // Hidden text read before a Redline paragraph: "Changed paragraph, old
+  // lines 4–6, new lines 4–7".
+  function paragraphLabel(kind, entries) {
+    function lines(side) {
+      var first = 0;
+      var last = 0;
+      for (var i = 0; i < entries.length; i++) {
+        var n = entries[i][side];
+        if (!n) continue;
+        if (!first) first = n;
+        last = n;
+      }
+      if (!first) return '';
+      return first === last ? 'line ' + first : 'lines ' + first + '\u2013' + last;
+    }
+    switch (kind) {
+      case 'removed': return 'Removed paragraph, ' + lines('a');
+      case 'added': return 'Added paragraph, ' + lines('b');
+      case 'changed': return 'Changed paragraph, old ' + (lines('a') || 'none') + ', new ' + (lines('b') || 'none');
+      default: return 'Unchanged paragraph, ' + lines('b');
+    }
   }
 
   // ---------- Toolbar counters and change map ----------
@@ -409,6 +551,8 @@
     mapMarks: mapMarks,
     segments: segments,
     label: label,
+    paragraphs: paragraphs,
+    paragraphLabel: paragraphLabel,
     summary: summary,
     plain: plain
   };
