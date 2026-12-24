@@ -40,8 +40,12 @@ async function views(page, view) {
 async function files(page) {
   await page.locator('#file-a').setInputFiles({ name: 'order-old.txt', mimeType: 'text/plain', buffer: FILE_A });
   await page.locator('#file-b').setInputFiles({ name: 'order-new.txt', mimeType: 'text/plain', buffer: FILE_B });
+  await page.waitForFunction(() => document.getElementById('text-b').value !== '');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await page.waitForFunction(() => document.getElementById('summary').textContent !== '');
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByLabel('Show whitespace').check();
+  await page.keyboard.press('Escape');
   return 'files';
 }
 
