@@ -327,6 +327,24 @@ textarea::placeholder {
   color: var(--text-muted);
 }
 
+/* Progress of a long comparison, with Cancel. */
+.progress {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.progress-text {
+  color: var(--text-muted);
+}
+
+.progress progress {
+  width: 10rem;
+  height: 0.5rem;
+  accent-color: var(--primary-bg);
+}
+
 /* ===== Options panel ===== */
 .options {
   margin: 0 0 1rem;

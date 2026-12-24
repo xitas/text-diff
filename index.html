@@ -81,6 +81,11 @@
       <button type="button" id="swap" class="button">Swap sides</button>
       <button type="button" id="clear" class="button">Clear both</button>
       <p id="status" class="status" role="status"></p>
+      <div id="progress" class="progress" hidden>
+        <span id="progress-text" class="progress-text">Comparing…</span>
+        <progress id="progress-bar" max="1" aria-label="Comparison progress"></progress>
+        <button type="button" id="cancel" class="button">Cancel</button>
+      </div>
     </div>
 
     <details id="options" class="options panel">
@@ -158,8 +163,10 @@
 <script src="assets/js/diff-inline.js"></script>
 <script src="assets/js/diff-moves.js"></script>
 <script src="assets/js/diff.js"></script>
+<script src="assets/js/jobs.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/view.js"></script>
+<script src="assets/js/runner.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

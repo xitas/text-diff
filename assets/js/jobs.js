@@ -50,7 +50,8 @@
   }
 
   // Answers requests. Diff: the engine. post(message): sends a reply.
-  // schedule(fn): runs fn soon, after letting other work happen. sliceMs:
+  // schedule(fn, first): runs fn soon, after letting other work happen;
+  // first is true before the job's first step. sliceMs:
   // how long each slice of work may take before yielding.
   // Returns onMessage(message).
   function serve(Diff, post, schedule, sliceMs) {
@@ -70,7 +71,7 @@
           return;
         }
         step();
-      });
+      }, true);
       function step() {
         if (current !== id) return; // a newer job or a cancel took over
         var s;

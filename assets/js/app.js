@@ -11,6 +11,9 @@ var App = (function (win) {
   // Above this many characters in both boxes together, only the Compare
   // button compares (typing stays fast); below it, comparing follows typing.
   var AUTO_LIMIT = 200000;
+  // Up to this many characters, comparing happens at once on the page.
+  var SYNC_LIMIT = 50000;
+  var PROGRESS_DELAY = 300;
   var AUTO_DELAY = 300;
   var PHONE = '(max-width: 40rem)';
 
@@ -49,6 +52,12 @@ var App = (function (win) {
   var expanded = new Set();
   var current = -1;
   var timer = 0;
+  var progressTimer = 0;
+  var running = null; // the texts of the comparison in the runner
+  var progress = $('progress');
+  var progressText = $('progress-text');
+  var progressBar = $('progress-bar');
+  var runner = win.Runner.create(function (m) { onReply(m); });
 
   var view = win.DiffView.create(diff, {
     onFold: function (key, rowIndex) {
@@ -115,20 +124,74 @@ var App = (function (win) {
     return settings.view === 'split' && phone && phone.matches ? 'inline' : settings.view;
   }
 
+  // Compares the two texts. Small texts are compared at once on the page,
+  // which feels instant; larger ones go to the runner (a worker), with
+  // progress and Cancel shown if it takes longer than PROGRESS_DELAY.
   function compare() {
     win.clearTimeout(timer);
     timer = 0;
     var a = textOf('a');
     var b = textOf('b');
     if (!a && !b) { reset(); return; }
-    result = win.Diff.compare(a, b, win.Settings.diffOptions(settings));
+    var options = win.Settings.diffOptions(settings);
+    if (a.length + b.length <= SYNC_LIMIT) {
+      cancelRun();
+      finish(win.Diff.compare(a, b, options), a, b);
+      return;
+    }
+    running = { a: a, b: b };
+    runner.run(a, b, options);
+    win.clearTimeout(progressTimer);
+    // On the page (no worker) progress shows at once: the page may stall.
+    progressTimer = win.setTimeout(showProgress, runner.mode() === 'page' ? 0 : PROGRESS_DELAY);
+  }
+
+  function finish(res, a, b) {
+    result = res;
     compared = { a: a, b: b };
     expanded = new Set();
     current = -1;
     redraw();
-    var sum = win.Rows.summary(result, a, b).text;
-    summary.textContent = sum;
+    summary.textContent = win.Rows.summary(result, a, b).text;
     status.textContent = '';
+  }
+
+  function onReply(m) {
+    if (m.type === 'progress') {
+      if (m.phase === 'details' && m.total > 0) {
+        progressBar.value = m.done / m.total;
+        progressText.textContent = 'Comparing\u2026 ' + Math.round((100 * m.done) / m.total) + '%';
+      } else {
+        progressBar.removeAttribute('value');
+        progressText.textContent = 'Comparing lines\u2026';
+      }
+      return;
+    }
+    hideProgress();
+    var texts = running;
+    running = null;
+    if (m.type === 'result') finish(m.result, texts.a, texts.b);
+    else status.textContent = 'The comparison failed: ' + m.message;
+  }
+
+  function showProgress() {
+    if (!running) return;
+    progress.hidden = false;
+  }
+
+  function hideProgress() {
+    win.clearTimeout(progressTimer);
+    progress.hidden = true;
+    progressBar.removeAttribute('value');
+    progressText.textContent = 'Comparing\u2026';
+  }
+
+  // Stops a running comparison, if any (a newer one replaces it).
+  function cancelRun() {
+    if (!runner.busy()) return;
+    runner.cancel();
+    running = null;
+    hideProgress();
   }
 
   // Lays out and draws the current result. keepRow keeps that row in place.
@@ -149,6 +212,7 @@ var App = (function (win) {
   }
 
   function reset() {
+    cancelRun();
     result = null;
     layout = null;
     current = -1;
@@ -330,6 +394,10 @@ var App = (function (win) {
   });
 
   $('compare').addEventListener('click', compare);
+  $('cancel').addEventListener('click', function () {
+    cancelRun();
+    status.textContent = 'Comparison cancelled.';
+  });
   $('swap').addEventListener('click', function () {
     var a = textOf('a');
     setText('a', textOf('b'));
@@ -400,6 +468,8 @@ var App = (function (win) {
   return {
     theme: theme,
     compare: compare,
+    runner: function () { return runner.mode(); },
+    busy: function () { return runner.busy(); },
     // Puts a text on one side (large texts are kept out of the text box).
     setText: function (side, text) { setText(side, String(text)); onType(); },
     files: function () { return { a: files.a, b: files.b }; },
