@@ -42,3 +42,29 @@ for (const [label, make] of [['Word', (b) => build.docx(b, { heavy: true })], ['
     assert.ok(ms < 1000, `took ${ms.toFixed(0)} ms`);
   });
 }
+
+test('a 50-page text PDF is read in under 3 seconds, with progress per page', { timeout: 120000 }, async (t) => {
+  const PdfText = require('../../assets/js/pdf-text.js');
+  const PDF = require('../helpers/pdf-build.js');
+  const { pdfjs, cmap } = require('../helpers/pdfjs.js');
+  const paras = B.document50().a.trim().split('\n');
+  // As many paragraphs (with a heading every 20) as fill 50 pages.
+  const make = (n) => PDF.document(paras.slice(0, n).flatMap((p, i) => (i % 20 === 0 ? [{ h: `Section ${i / 20 + 1}` }, { p }] : [{ p }])));
+  const pagesOf = (bytes) => Number(/\/Count (\d+)/.exec(bytes.toString('latin1'))[1]);
+  let n = 900;
+  while (pagesOf(make(n)) > 50) n -= 10;
+  while (pagesOf(make(n + 1)) <= 50) n += 1;
+  const bytes = new Uint8Array(make(n));
+  const lib = pdfjs();
+  await PdfText.extract(lib, bytes, { cmap }); // warm up once
+  const seen = [];
+  const t0 = performance.now();
+  const doc = await PdfText.extract(lib, bytes, { cmap, progress: (d) => seen.push(d) });
+  const ms = performance.now() - t0;
+  const words = doc.text.split(/\s+/).filter(Boolean).length;
+  t.diagnostic(`${ms.toFixed(0)} ms, ${(bytes.length / 1024).toFixed(0)} KB, ${doc.paragraphs.length} paragraphs, ${words} words, ${doc.pages} pages`);
+  assert.equal(doc.pages, 50);
+  assert.equal(seen.length, 51);
+  assert.ok(words > 10000);
+  assert.ok(ms < 3000, `took ${ms.toFixed(0)} ms`);
+});
