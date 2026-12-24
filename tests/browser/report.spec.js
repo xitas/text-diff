@@ -37,12 +37,12 @@ test('export a report, open it: counts, escaped text, no requests', async ({ pag
   report.on('request', (r) => requests.push(r.url()));
   report.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await report.goto(pathToFileURL(file).href);
-  await expect(report.locator('h1')).toHaveText('Comparison of typed text and typed text');
+  await expect(report.locator('h1')).toHaveText('Comparison of the original text and the changed text');
   expect((await report.locator('.counts > span').allTextContents()).map((t) => t.replace(/ \(.*\)$/, ''))).toEqual(counts);
   await expect(report.locator('del').first()).toBeVisible();
   // The script is text: shown, never run, no image made.
   await expect(report.locator('main')).toContainText('<script>document.title="pwned"</script>');
-  expect(await report.title()).toBe('Comparison of typed text and typed text');
+  expect(await report.title()).toBe('Comparison of the original text and the changed text');
   expect(await report.locator('script, img').count()).toBe(0);
   expect(requests.filter((u) => !u.startsWith('file:'))).toEqual([]);
   expect(errors).toEqual([]);

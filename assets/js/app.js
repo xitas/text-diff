@@ -659,7 +659,7 @@ var App = (function (win) {
       var keys = new Set(lay.rows.filter(function (r) { return r.fold; }).map(function (r) { return r.key; }));
       lay = win.Rows.layout(result, view, Object.assign({}, opts, { expanded: keys }));
     }
-    var nameOf = function (side) { return files[side] ? files[side].name : 'typed text'; };
+    var nameOf = function (side) { return files[side] ? files[side].name : side === 'a' ? 'the original text' : 'the changed text'; };
     var html = win.Report.html({
       nameA: nameOf('a'), nameB: nameOf('b'),
       date: new Date().toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }),

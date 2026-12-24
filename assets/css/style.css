@@ -1650,7 +1650,8 @@ ins.word {
 
 /* The export dialog. */
 .export-dialog {
-  height: auto;
+  /* fit-content: a modal dialog stretches between its edges otherwise. */
+  height: fit-content;
   width: min(30rem, 94vw);
 }
 
@@ -1693,7 +1694,8 @@ ins.word {
 
 /* The list of keyboard shortcuts. */
 .shortcuts-dialog {
-  height: auto;
+  /* fit-content: a modal dialog stretches between its edges otherwise. */
+  height: fit-content;
   width: min(42rem, 94vw);
 }
 

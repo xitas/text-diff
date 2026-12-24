@@ -2,7 +2,7 @@
 // Screenshots in both themes at desktop and phone width, taken in
 // Playwright's own Chromium (never the screen). Saved to screenshots/.
 //
-//   node tools/screenshots.js [redesign | documents | views | files] [outDir]
+//   node tools/screenshots.js [redesign | documents | tools | views | files] [outDir]
 //
 //   node tools/screenshots.js
 
@@ -127,6 +127,56 @@ async function documents(browser, url, out) {
   }
 }
 
+// Merging, the share note, an exported report (opened) and the list of
+// shortcuts, in both themes, from the example texts.
+async function tools(browser, url, out) {
+  for (const theme of ['dark', 'light']) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce', acceptDownloads: true });
+    await context.addInitScript((t) => localStorage.setItem('text-diff.theme', t), theme);
+    const page = await context.newPage();
+    const shot = async (p, label) => {
+      await p.evaluate(() => document.fonts.ready);
+      const file = path.join(out, `${label}-${theme}.png`);
+      await p.screenshot({ path: file });
+      console.log(path.relative(process.cwd(), file));
+    };
+    const start = async () => {
+      await page.goto(url);
+      await page.locator('#drop-a').getByRole('button', { name: 'Try an example' }).click();
+      await page.getByRole('button', { name: 'Compare', exact: true }).click();
+      await page.waitForFunction(() => !App.busy() && document.querySelector('#diff .row'));
+    };
+    await start();
+    await page.locator('#diff').focus();
+    await page.keyboard.press('m');
+    await page.locator('.merge-choice[data-change="0"][data-choice="b"]').click();
+    await page.locator('.merge-choice[data-change="1"][data-choice="both"]').click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(0, 0);
+    await shot(page, 'merge');
+    await start();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Copy share link' }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, 'share-note');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.keyboard.press('Shift+Slash');
+    await shot(page, 'shortcuts');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Export report' }).click();
+    const wait = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const file = path.join(out, `report-${theme}.html`);
+    await (await wait).saveAs(file);
+    const report = await context.newPage();
+    await report.goto(require('node:url').pathToFileURL(file).href);
+    await shot(report, 'report');
+    fs.rmSync(file);
+    await context.close();
+  }
+}
+
 (async () => {
   const out = OUT_DIR || OUT;
   fs.mkdirSync(out, { recursive: true });
@@ -135,7 +185,8 @@ async function documents(browser, url, out) {
   const url = `http://127.0.0.1:${server.address().port}${BASE}`;
   const browser = await chromium.launch();
   try {
-    if (SCENARIO === 'redesign') { await redesign(browser, url, out); await documents(browser, url, out); return; }
+    if (SCENARIO === 'redesign') { await redesign(browser, url, out); await documents(browser, url, out); await tools(browser, url, out); return; }
+    if (SCENARIO === 'tools') { await tools(browser, url, out); return; }
     if (SCENARIO === 'documents') { await documents(browser, url, out); return; }
     for (const theme of ['dark', 'light']) {
       for (const [size, viewport] of Object.entries(SIZES)) {
