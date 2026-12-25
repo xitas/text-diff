@@ -7,6 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Compare two texts or documents in your browser. Nothing leaves your device.">
 <meta name="color-scheme" content="dark light">
+<meta name="text-diff-version" content="dfd494010905">
 <title>Text Diff</title>
 <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
@@ -23,7 +24,7 @@
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 10h10M8 16h16M8 22h7M21 10h3M18 22h6" class="logo-lines"/></svg>
       <h1 class="site-title">Text Diff</h1>
-      <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
+      <span class="pill" id="privacy-pill" title="Your texts and files stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
     </div>
     <div class="theme-switch" role="group" aria-label="Theme">
       <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
@@ -39,6 +40,11 @@
   </header>
 
   <main id="main" tabindex="-1">
+    <div class="update-bar" id="update-bar" role="status" hidden>
+      <span>A new version is ready</span>
+      <span aria-hidden="true">·</span>
+      <button type="button" class="link" id="update-reload">Reload</button>
+    </div>
     <div class="phone-tabs" role="tablist" aria-label="Show">
       <button type="button" role="tab" id="tab-a" data-tab="a" aria-selected="true" aria-controls="pane-a">Original</button>
       <button type="button" role="tab" id="tab-b" data-tab="b" aria-selected="false" aria-controls="pane-b">Changed</button>
@@ -249,6 +255,8 @@
             <button type="button" id="menu-share" class="menu-item">Copy share link</button>
             <p id="share-doc-note" class="menu-note" hidden>Share links work for text comparisons only.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
+            <button type="button" id="menu-offline-pdf" class="menu-item" hidden>Make PDF reading available offline</button>
+            <button type="button" id="menu-install" class="menu-item" hidden>Install app</button>
             <button type="button" id="menu-shortcuts" class="menu-item" aria-keyshortcuts="Shift+Slash">Keyboard shortcuts<span class="menu-key" aria-hidden="true">?</span></button>
             <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
@@ -393,6 +401,7 @@
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>
+<script src="assets/js/sw-core.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

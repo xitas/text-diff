@@ -325,6 +325,11 @@ var Runner = (function (win) {
         });
       }).then(function (doc) { settle.resolve(doc); }, function (e) {
         if (e && e.cancelled) return;
+        // pdf.js itself could not load: offline, and not saved for it.
+        if (e && /^could not load /.test(e.message)) {
+          fail('can\u2019t be read offline yet. Go online once, or choose \u201cMake PDF reading available offline\u201d in the \u22ef menu, and open it again', true);
+          return;
+        }
         fail(String(e && e.message || e), true);
       });
     }

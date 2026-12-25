@@ -79,6 +79,11 @@ function createServer(root = ROOT) {
     const type = TYPES[path.extname(found).toLowerCase()] || 'application/octet-stream';
     fs.readFile(found, (err, data) => {
       if (err) return send(404, 'Not found\n');
+      // Test hook: with the cookie text-diff-test-sw=<revision>, sw.js comes
+      // with that revision, so a browser test sees a new version of the
+      // service worker through the browser's own update check.
+      const rev = /(?:^|;\s*)text-diff-test-sw=([a-z0-9]+)/.exec(req.headers.cookie || '');
+      if (rev && urlPath === `${BASE}sw.js`) data = Buffer.from(data.toString('utf8').replace("var REVISION = 'r1';", `var REVISION = '${rev[1]}';`));
       send(200, data, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     });
   });

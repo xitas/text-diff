@@ -45,21 +45,27 @@ for (const [mode, setup] of [['worker', null], ['page', () => { delete window.Wo
   });
 }
 
-test('a PDF being read shows its progress and can be cancelled; the box keeps its text', async ({ page }) => {
-  await page.goto('./');
-  await page.locator('#text-a').fill('kept text\n');
-  // Hold back the character map the Japanese text needs, so reading waits
-  // on page 1 of 3 until it is cancelled: no race with a fast machine.
-  await page.route('**/cmaps/**', () => {});
-  const jp = { x: 72, y: 700, size: 12, text: '\u65e5\u672c\u8a9e', cjk: true };
-  await open(page, 'a', pdfFile('slow.pdf', B.pdf([{ lines: [jp] }, { lines: [jp] }, { lines: [jp] }])));
-  const reading = page.locator('#reading-a');
-  await expect(reading.locator('.reading-text')).toHaveText('Reading slow.pdf: page 1 of 3');
-  await reading.getByRole('button', { name: 'Cancel' }).click();
-  await expect(reading).toBeHidden();
-  await expect(page.locator('#status')).toHaveText('Reading slow.pdf was cancelled.');
-  await expect(page.locator('#text-a')).toHaveValue('kept text\n');
-  await expect(page.locator('#doc-a')).toBeHidden();
+// Without the service worker, so the page itself loads the map (and the
+// route above can hold it back), in every browser.
+test.describe('reading a PDF, cancelled', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a PDF being read shows its progress and can be cancelled; the box keeps its text', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('#text-a').fill('kept text\n');
+    // Hold back the character map the Japanese text needs, so reading waits
+    // on page 1 of 3 until it is cancelled: no race with a fast machine.
+    await page.route('**/cmaps/**', () => {});
+    const jp = { x: 72, y: 700, size: 12, text: '\u65e5\u672c\u8a9e', cjk: true };
+    await open(page, 'a', pdfFile('slow.pdf', B.pdf([{ lines: [jp] }, { lines: [jp] }, { lines: [jp] }])));
+    const reading = page.locator('#reading-a');
+    await expect(reading.locator('.reading-text')).toHaveText('Reading slow.pdf: page 1 of 3');
+    await reading.getByRole('button', { name: 'Cancel' }).click();
+    await expect(reading).toBeHidden();
+    await expect(page.locator('#status')).toHaveText('Reading slow.pdf was cancelled.');
+    await expect(page.locator('#text-a')).toHaveValue('kept text\n');
+    await expect(page.locator('#doc-a')).toBeHidden();
+  });
 });
 
 test('refused PDFs keep the box: password, scanned pages', async ({ page }) => {
