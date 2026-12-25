@@ -93,3 +93,18 @@ test('on a phone, Install app sits in the header\u2019s second row, not the bott
   expect(await page.locator('header #install-header').count()).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('inside another page the app doesn\u2019t start: a short message and a way out', async ({ page, baseURL }) => {
+  await page.setContent(`<!DOCTYPE html><iframe src="${baseURL}" width="800" height="400" title="Embedded"></iframe>`);
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('.framed p')).toHaveText('Text Diff can\u2019t run inside another page.');
+  const link = frame.getByRole('link', { name: 'Open Text Diff in its own tab' });
+  await expect(link).toHaveAttribute('href', baseURL);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener');
+  await expect(frame.locator('#compare, #text-a, textarea')).toHaveCount(0);
+  // On its own the page starts as usual.
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Compare', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => !!App.framed)).toBe(false);
+});

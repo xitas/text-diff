@@ -6,6 +6,27 @@ var App = (function (win) {
 
   var doc = win.document;
   var $ = function (id) { return doc.getElementById(id); };
+
+  // Inside another page (a frame), the app doesn't start: someone could
+  // overlay it to trick clicks. GitHub Pages can't send frame-ancestors,
+  // and a <meta> policy can't set it, so the page checks for itself.
+  var framed;
+  try { framed = win.top !== win.self; } catch (e) { framed = true; }
+  if (framed) {
+    var box = doc.createElement('main');
+    box.className = 'framed';
+    var p = doc.createElement('p');
+    p.textContent = 'Text Diff can\u2019t run inside another page.';
+    var a = doc.createElement('a');
+    a.textContent = 'Open Text Diff in its own tab';
+    a.href = /^https?:$/.test(win.location.protocol) ? win.location.href.replace(/#.*$/, '') : win.Share.PUBLIC_URL;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    box.appendChild(p);
+    box.appendChild(a);
+    doc.body.replaceChildren(box);
+    return { framed: true };
+  }
   var theme = win.Theme.init(win);
 
   // Above this many characters in both boxes together, only the Compare
