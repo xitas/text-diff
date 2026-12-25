@@ -14,7 +14,7 @@ test('identical texts have no notes', () => {
 });
 
 test('line endings: \\r\\n versus \\n', () => {
-  assert.deepEqual(say('a\r\nb\r\n', 'a\nb\n'), ['Line endings differ: text A uses \\r\\n (Windows) on 2 lines, text B uses \\n (Unix) on 2 lines.']);
+  assert.deepEqual(say('a\r\nb\r\n', 'a\nb\n'), ['Line endings differ: the original uses \\r\\n (Windows) on 2 lines, the changed text uses \\n (Unix) on 2 lines.']);
   assert.deepEqual(kinds('a\rb\r', 'a\nb\n'), ['line-endings']);
 });
 
@@ -25,7 +25,7 @@ test('mixed line endings in one text, with the odd lines named', () => {
 
 test('trailing spaces, with line numbers on both sides', () => {
   assert.deepEqual(say('x\none \ntwo\nthree\t\n', 'x\none\ntwo\nthree\n'), ['Trailing spaces differ on 2 lines (lines 2 and 4).']);
-  assert.deepEqual(say('one \n', 'new\none\n'), ['Trailing spaces differ on 1 line (text A line 1; text B line 2).']);
+  assert.deepEqual(say('one \n', 'new\none\n'), ['Trailing spaces differ on 1 line (original line 1; changed line 2).']);
 });
 
 test('tabs versus spaces', () => {
@@ -33,7 +33,7 @@ test('tabs versus spaces', () => {
 });
 
 test('a byte order mark on only one side', () => {
-  assert.deepEqual(say('\ufeffhello\n', 'hello\n'), ['A byte order mark (an invisible mark at the very start) is only in text A.']);
+  assert.deepEqual(say('\ufeffhello\n', 'hello\n'), ['A byte order mark (an invisible mark at the very start) is only in the original.']);
   assert.deepEqual(kinds('hello\n', 'hello\n', { bomB: true }), ['bom']);
   assert.deepEqual(kinds('hello\n', 'hello\n', { bomA: true, bomB: true }), []);
 });

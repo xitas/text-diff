@@ -111,7 +111,7 @@
     var bs = found.map(function (f) { return f[1]; });
     var same = as.every(function (x, i) { return x === bs[i]; });
     var head = 'on ' + n + (n === 1 ? ' line' : ' lines');
-    return same ? head + ' (' + listLines(as) + ')' : head + ' (text A ' + listLines(as) + '; text B ' + listLines(bs) + ')';
+    return same ? head + ' (' + listLines(as) + ')' : head + ' (original ' + listLines(as) + '; changed ' + listLines(bs) + ')';
   }
 
   var STYLE_NAMES = { '\r\n': '\\r\\n (Windows)', '\n': '\\n (Unix)', '\r': '\\r (old Mac)' };
@@ -138,8 +138,8 @@
     var ua = used(sa);
     var ub = used(sb);
     if (ua.length && ub.length && ua[0] !== ub[0]) {
-      notes.push({ kind: 'line-endings', text: 'Line endings differ: text A uses ' + STYLE_NAMES[ua[0]] + ' on ' + sa[ua[0]].length +
-        (sa[ua[0]].length === 1 ? ' line' : ' lines') + ', text B uses ' + STYLE_NAMES[ub[0]] + ' on ' + sb[ub[0]].length +
+      notes.push({ kind: 'line-endings', text: 'Line endings differ: the original uses ' + STYLE_NAMES[ua[0]] + ' on ' + sa[ua[0]].length +
+        (sa[ua[0]].length === 1 ? ' line' : ' lines') + ', the changed text uses ' + STYLE_NAMES[ub[0]] + ' on ' + sb[ub[0]].length +
         (sb[ub[0]].length === 1 ? ' line' : ' lines') + '.' });
     }
     [['A', sa, ua], ['B', sb, ub]].forEach(function (t) {
@@ -174,7 +174,7 @@
     if (a.charCodeAt(0) === 0xfeff) a = a.slice(1);
     if (b.charCodeAt(0) === 0xfeff) b = b.slice(1);
     if (bomA !== bomB) {
-      notes.push({ kind: 'bom', text: 'A byte order mark (an invisible mark at the very start) is only in text ' + (bomA ? 'A' : 'B') + '.' });
+      notes.push({ kind: 'bom', text: 'A byte order mark (an invisible mark at the very start) is only in the ' + (bomA ? 'original' : 'changed text') + '.' });
     }
     var la = T.splitLines(a);
     var lb = T.splitLines(b);
