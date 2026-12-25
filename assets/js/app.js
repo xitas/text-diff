@@ -1401,26 +1401,46 @@ var App = (function (win) {
 
   // ---------- Install ----------
 
-  // "Install app" when the browser offers it; gone once installed.
+  // "Install app" when the browser offers it: in the menu, and in the
+  // header unless the person closed that offer (remembered); gone once
+  // installed.
+  var DISMISSED = 'text-diff.installDismissed';
   var installEvent = null;
   var installItem = $('menu-install');
-  win.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    installEvent = e;
-    installItem.hidden = false;
-  });
-  win.addEventListener('appinstalled', function () {
-    installEvent = null;
-    installItem.hidden = true;
-    say('Text Diff is installed.');
-  });
-  installItem.addEventListener('click', function () {
+  var installOffer = $('install-offer');
+  function dismissed() {
+    try { return !!storage && storage.getItem(DISMISSED) === '1'; } catch (e) { return false; }
+  }
+  function showInstall() {
+    installItem.hidden = !installEvent;
+    installOffer.hidden = !installEvent || dismissed();
+  }
+  function install() {
     setMenu(false);
     if (!installEvent) return;
     var ev = installEvent;
     installEvent = null;
-    installItem.hidden = true;
+    showInstall();
     ev.prompt();
+  }
+  win.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installEvent = e;
+    showInstall();
+  });
+  win.addEventListener('appinstalled', function () {
+    installEvent = null;
+    showInstall();
+    say('Text Diff is installed.');
+  });
+  installItem.addEventListener('click', install);
+  $('install-header').addEventListener('click', install);
+  $('install-dismiss').addEventListener('click', function () {
+    try { if (storage) storage.setItem(DISMISSED, '1'); } catch (e) { /* not remembered, still hidden now */ }
+    showInstall();
+    say('Install app is still in the \u22ef menu.');
+    var first = doc.querySelector('.theme-switch button');
+    if (first) first.focus();
   });
 
   // ---------- Navigation ----------
