@@ -60,8 +60,12 @@ test('workers: the Blob worker is used, and the page\u2019s policy stops its req
     const src = `
       const report = [];
       self.addEventListener('securitypolicyviolation', (e) => report.push('csp:' + e.effectiveDirective));
+      // The violation event can come a little after the failed fetch
+      // (Firefox): wait for it, at most a second.
+      const seen = () => report.some((x) => x.startsWith('csp:'));
+      const wait = () => new Promise((r) => { const t0 = Date.now(); (function poll() { if (seen() || Date.now() - t0 > 1000) r(); else setTimeout(poll, 10); })(); });
       fetch(${JSON.stringify(url)}).then(() => report.push('fetch:allowed'), () => report.push('fetch:blocked'))
-        .then(() => new Promise((r) => setTimeout(r, 0)))
+        .then(wait)
         .then(() => self.postMessage(report));`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     w.onmessage = (e) => { resolve(e.data); w.terminate(); };
