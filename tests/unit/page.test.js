@@ -39,6 +39,11 @@ test('the policy blocks all network access and plugins', () => {
     }
   }
   assert.deepEqual(p['worker-src'], ["'self'", 'blob:']);
+  // Only what the page uses: its own images, no data: URLs, no fonts
+  // (default-src 'none' covers what isn't listed).
+  assert.deepEqual(p['img-src'], ["'self'"]);
+  assert.equal(p['font-src'], undefined);
+  assert.deepEqual(Object.keys(p).sort(), ['base-uri', 'connect-src', 'default-src', 'form-action', 'frame-src', 'img-src', 'manifest-src', 'object-src', 'script-src', 'style-src', 'worker-src']);
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'policy comes before any script');
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
 });
