@@ -191,3 +191,21 @@ test('phone: the sidebar is a Changes sheet opened from the bottom bar', async (
   await expect(page.locator('#position')).toHaveText('4 of 4');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('a paragraph that only became a heading is a change, with a quiet note', async ({ page }) => {
+  await page.goto('./');
+  const doc = (heading) => build.docx([heading ? { h: 2, text: 'Payment terms' } : { p: 'Payment terms' }, { p: 'The Client pays within thirty days.' }]);
+  for (const [side, buffer] of [['a', doc(false)], ['b', doc(true)]]) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: `Open file for the ${side === 'a' ? 'original' : 'changed'} text` }).click();
+    await (await chooser).setFiles({ name: `${side}.docx`, mimeType: 'application/octet-stream', buffer });
+    await expect(page.locator(`#doc-${side}`)).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#counters span')).toHaveText(['~1']);
+  await expect(page.locator('#diff .redline-row.pair .kind-note')).toHaveText('Now a heading 2');
+  await expect(page.locator('.change-item .change-label')).toHaveText(['Payment terms']);
+  await expect(page.locator('#position')).toHaveText('1 change');
+  await page.locator('label:has(input[name="view"][value="split"]) span').click();
+  await expect(page.locator('#diff .cell-right .kind-note')).toHaveText('Now a heading 2');
+});

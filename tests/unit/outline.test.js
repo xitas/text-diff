@@ -68,3 +68,29 @@ test('Redline with lines: each line is its own paragraph', () => {
   assert.deepEqual(joined.rows.map((r) => r.redline), ['pair']);
   assert.deepEqual(lines.rows.map((r) => `${r.redline} ${r.entries.length}`), ['para 1', 'pair 2', 'para 1']);
 });
+
+test('kind-only changes: same words, new kind, shown as a changed paragraph with a note', async () => {
+  const build = require('../helpers/doc-build.js');
+  const v1 = await Docs.extract(new Uint8Array(build.docx([{ p: 'Payment' }, { p: 'Text that stays.' }, { li: 'An item', list: 'bullet' }, { h: 1, text: 'Scope' }, { li: 'Deeper', list: 'number' }, { p: 'Unchanged.' }])));
+  const v2 = await Docs.extract(new Uint8Array(build.docx([{ h: 2, text: 'Payment' }, { p: 'Text that stays.' }, { p: 'An item' }, { p: 'Scope' }, { li: 'Deeper', list: 'number', lvl: 1 }, { p: 'Unchanged.' }])));
+  const res = Diff.compare(v1.text, v2.text);
+  assert.equal(res.stats.changed, 0, 'the words alone are the same');
+  const out = Outline.kindChanges(res, v1.paragraphs, v2.paragraphs);
+  assert.deepEqual(out.ops.filter((o) => o.kindNote).map((o) => [o.aStart + 1, o.kindNote]), [
+    [1, 'Now a heading 2'], [3, 'No longer a list item'], [4, 'No longer a heading'], [5, 'Now at list level 2'],
+  ]);
+  assert.equal(out.stats.changed, 4);
+  assert.equal(out.stats.equal, res.stats.equal - 4);
+  assert.notEqual(out, res);
+  assert.equal(res.stats.changed, 0, 'the original result is left as it was');
+  // In navigation and the list of changes, like any change.
+  const lay = Rows.layout(out, 'redline', { lines: true, context: 1 });
+  assert.equal(lay.changes.length, 2); // paragraphs 3 to 5 follow each other: one change
+  const items = Outline.changes(lay, v1.paragraphs, v2.paragraphs);
+  assert.deepEqual(items.map((x) => [x.kind, x.label]), [['changed', 'Payment'], ['changed', 'An item']]);
+  // Every line is still there, in order.
+  assert.equal(out.ops.reduce((n, o) => n + o.b.length, 0), res.ops.reduce((n, o) => n + o.b.length, 0));
+  // Nothing to do for typed text, or the same kinds.
+  assert.equal(Outline.kindChanges(res, null, v2.paragraphs), res);
+  assert.equal(Outline.kindChanges(Diff.compare(v1.text, v1.text), v1.paragraphs, v1.paragraphs).stats.changed, 0);
+});

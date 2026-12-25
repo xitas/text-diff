@@ -165,6 +165,7 @@ var DiffView = (function (win) {
       text.setAttribute('dir', 'auto');
       addSegments(text, entry);
       code.appendChild(text);
+      if (entry.pair && entry.side === 'b') { var kn = kindNote(entry); if (kn) code.appendChild(kn); }
       if (entry.moveId && entry.moveStart) {
         var m = state.layout.moves[entry.moveId];
         var other = entry.moveRole === 'from' ? m.to : m.from;
@@ -305,6 +306,15 @@ var DiffView = (function (win) {
       return p;
     }
 
+    // "Now a heading 2": a paragraph whose words stayed but kind changed.
+    function kindNote(entry) {
+      var op = entry && state.result.ops[entry.op];
+      if (!op || !op.kindNote) return null;
+      var n = el('span', 'kind-note nocopy', op.kindNote);
+      n.setAttribute('dir', 'ltr');
+      return n;
+    }
+
     function firstWords(text) {
       var words = text.trim().split(/\s+/).slice(0, 6).join(' ');
       return words.length < text.trim().length ? words + '\u2026' : words;
@@ -326,8 +336,11 @@ var DiffView = (function (win) {
           function (t) { addText(t, joined(row.entries)); }));
       } else if (row.redline === 'pair') {
         var newer = row.entries.filter(function (x) { return x.side === 'b'; })[0] || row.entries[0];
-        wrap.appendChild(paragraphEl('para', win.Rows.paragraphLabel('changed', row.entries), metaOf(newer),
-          function (t) { addPairParts(t, row); }));
+        var pairEl = paragraphEl('para', win.Rows.paragraphLabel('changed', row.entries), metaOf(newer),
+          function (t) { addPairParts(t, row); });
+        var note = kindNote(row.entries.filter(function (x) { return x.pair; })[0]);
+        if (note) pairEl.appendChild(note);
+        wrap.appendChild(pairEl);
         e.classList.add('pair');
       } else if (row.redline === 'block') {
         var box = el('div', 'box ' + row.kind);
@@ -427,8 +440,50 @@ var DiffView = (function (win) {
         fillLine(e, row, [row.a, row.b]);
       }
       if (row.change >= 0) e.setAttribute('data-change', String(row.change));
+      if (state.options.merge && row.change >= 0 && state.layout.changes[row.change].first === i) {
+        e.insertBefore(mergeChoices(row.change), e.firstChild);
+      }
       e.style.top = offsets[i] + 'px';
       return e;
+    }
+
+    // Merging: Keep original, Use changed, Use both, on a change's first row.
+    var CHOICES = [['a', 'Keep original'], ['b', 'Use changed'], ['both', 'Use both']];
+    function mergeChoices(change) {
+      var m = state.options.merge;
+      var bar = el('div', 'merge-choices nocopy');
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Change ' + (change + 1));
+      var chosen = m.choice(change);
+      if (!m.choosable(change)) {
+        bar.appendChild(el('span', 'merge-state', 'Edited by hand, with the changes around it'));
+        return bar;
+      }
+      CHOICES.forEach(function (c) {
+        var b = el('button', 'merge-choice', c[1]);
+        b.type = 'button';
+        b.setAttribute('data-change', String(change));
+        b.setAttribute('data-choice', c[0]);
+        b.setAttribute('aria-pressed', String(chosen === c[0]));
+        bar.appendChild(b);
+      });
+      bar.appendChild(el('span', 'merge-state', chosen === 'edited' ? 'Edited by hand' : chosen ? '' : 'Undecided'));
+      return bar;
+    }
+
+    // Draws the rows on screen again (after a merge choice), keeping the
+    // focus on the same button.
+    function refresh() {
+      if (!state) return;
+      var f = doc.activeElement;
+      var key = f && f.classList && f.classList.contains('merge-choice') ? [f.getAttribute('data-change'), f.getAttribute('data-choice')] : null;
+      live.forEach(function (node) { node.remove(); });
+      live.clear();
+      draw();
+      if (key) {
+        var again = viewport.querySelector('.merge-choice[data-change="' + key[0] + '"][data-choice="' + key[1] + '"]');
+        if (again) again.focus();
+      }
     }
 
     // ---------- Drawing ----------
@@ -674,6 +729,10 @@ var DiffView = (function (win) {
     viewport.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('button') : null;
       if (!t || !viewport.contains(t)) return;
+      if (t.classList.contains('merge-choice') && hooks.onMergeChoice) {
+        hooks.onMergeChoice(Number(t.getAttribute('data-change')), t.getAttribute('data-choice'));
+        return;
+      }
       if (t.classList.contains('fold') && hooks.onFold) hooks.onFold(t.getAttribute('data-key'), Number(t.closest('.row').getAttribute('data-index')));
       if (t.classList.contains('show-move')) {
         var key = t.getAttribute('data-move-key');
@@ -762,6 +821,7 @@ var DiffView = (function (win) {
       scrollToRow: scrollToRow,
       rowElement: rowElement,
       drawNow: draw,
+      refresh: refresh,
       selectionText: selectionText,
       marks: function () { return marks.slice(); },
       offsets: function () { return offsets; },

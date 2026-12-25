@@ -54,7 +54,7 @@ test('scripts are plain, local and loaded in order', () => {
   const order = srcs.map((a) => /src="([^"]+)"/.exec(a)[1]);
   assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/text-files.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
     'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/xml.js', 'assets/js/zip.js', 'assets/js/docs.js', 'assets/js/pdf-text.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
-    'assets/js/rows.js', 'assets/js/outline.js',
+    'assets/js/rows.js', 'assets/js/outline.js', 'assets/js/merge.js', 'assets/js/share.js', 'assets/js/report.js',
     'assets/js/view.js', 'assets/js/editor.js', 'assets/js/runner.js', 'assets/js/app.js']);
 });
 
@@ -79,8 +79,11 @@ test('no outside URLs in the page, styles or scripts', () => {
     // XML namespace names in the document reader are identifiers, never
     // fetched (and the policy would block it).
     const NAMESPACES = /^http:\/\/(schemas\.openxmlformats\.org|purl\.oclc\.org)$/;
+    // Share links made from a file on disk point at the project's own
+    // public address (written into links, never fetched).
     const urls = (src.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || [])
-      .filter((u) => !(f === 'assets/js/xml.js' && NAMESPACES.test(u)));
+      .filter((u) => !(f === 'assets/js/xml.js' && NAMESPACES.test(u)))
+      .filter((u) => !(f === 'assets/js/share.js' && u === 'https://xitas.github.io'));
     assert.deepEqual(urls, [], f);
   }
 });
@@ -146,7 +149,7 @@ test('the inline no-flash script agrees with Theme for every case', () => {
 test('pure scripts each expose one global, touch no DOM, and work loaded in page order', () => {
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
   const files = [['settings.js', 'Settings'], ['text-files.js', 'TextFiles'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
-    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows'], ['outline.js', 'Outline'],
+    ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows'], ['outline.js', 'Outline'], ['merge.js', 'Merge'], ['share.js', 'Share'], ['report.js', 'Report'],
     ['xml.js', 'Xml'], ['zip.js', 'Zip'], ['docs.js', 'Docs'], ['pdf-text.js', 'PdfText']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});

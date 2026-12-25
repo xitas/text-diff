@@ -69,7 +69,8 @@ jobs:
         timeout-minutes: 2
       - run: npm ci --omit=optional
         timeout-minutes: 2
-      - run: npx playwright test --project=${{ matrix.browser }}
+      # One job per browser, in parallel: each well under the 5-minute limit.
+      - run: npm run test:browser:${{ matrix.browser }}
         timeout-minutes: 4
       - name: Upload trace and screenshot
         if: failure()

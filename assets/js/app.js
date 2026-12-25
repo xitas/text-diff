@@ -87,6 +87,7 @@ var App = (function (win) {
   var view = win.DiffView.create(diff, {
     map: $('change-map'),
     onMapChange: function (index) { setCurrent(index); },
+    onMergeChoice: function (change, choice) { mergeChoose(change, choice); },
     onFold: function (key, rowIndex) {
       expanded.add(key);
       redraw(rowIndex);
@@ -179,6 +180,8 @@ var App = (function (win) {
 
   function effectiveView() {
     var v = chosenView();
+    // Merging shows the changes in one column, beside or above the result.
+    if (merging) return v === 'changes' ? 'changes' : 'inline';
     return v === 'split' && phone && phone.matches ? 'inline' : v;
   }
 
@@ -208,9 +211,15 @@ var App = (function (win) {
   }
 
   function finish(res, a, b) {
+    if (merging) {
+      leaveMerge();
+      say('The comparison changed, so merging stopped.');
+    }
     result = res;
     compared = { a: a, b: b };
     comparedDocs = { a: docs.a && docs.a.text === a ? docs.a : null, b: docs.b && docs.b.text === b ? docs.b : null };
+    // Two documents: a paragraph that only changed kind is a change too.
+    if (comparedDocs.a && comparedDocs.b) result = win.Outline.kindChanges(result, comparedDocs.a.paragraphs, comparedDocs.b.paragraphs);
     if (isDocMode() && !wasDocMode) docView = 'redline';
     wasDocMode = isDocMode();
     sideAll = false;
@@ -361,6 +370,19 @@ var App = (function (win) {
     return (base || 'changes') + '.patch';
   }
 
+  // Saves a file the browser's way; returns its name.
+  function download(blob, name) {
+    var url = win.URL.createObjectURL(blob);
+    var link = doc.createElement('a');
+    link.href = url;
+    link.download = name;
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 10000);
+    return name;
+  }
+
   function copyText(text) {
     var fallback = function () {
       var area = doc.createElement('textarea');
@@ -426,11 +448,13 @@ var App = (function (win) {
     empty.hidden = true;
     diff.hidden = false;
     approxNote.hidden = !result.approximate;
-    viewNote.hidden = mode === chosenView();
-    viewNote.textContent = mode === chosenView() ? '' : 'Side by side needs a wider screen, so the inline view is shown.';
+    var narrowed = !merging && mode !== chosenView();
+    viewNote.hidden = !narrowed;
+    viewNote.textContent = narrowed ? 'Side by side needs a wider screen, so the inline view is shown.' : '';
     view.show(layout, result, settings.detail, mode, keepRow, {
       showWs: settings.showWhitespace,
       font: fontOf(mode),
+      merge: merging ? { choice: merging.choice, choosable: merging.choosable } : null,
       docs: isDocMode() ? { a: comparedDocs.a && comparedDocs.a.paragraphs, b: comparedDocs.b && comparedDocs.b.paragraphs } : null
     });
     results.hidden = false;
@@ -439,7 +463,308 @@ var App = (function (win) {
     if (current >= 0) view.setCurrent(current);
     updateNav();
     renderSidebar();
+    layoutMerge();
   }
+
+  // ---------- Merging ----------
+
+  var merging = null; // a Merge while merge mode is on
+  var mergeTab = 'changes';
+  var mergedBox = $('merged');
+
+  function canMerge() {
+    return !!result && !isDocMode();
+  }
+
+  function enterMerge() {
+    setMenu(false);
+    if (!canMerge() || merging) return;
+    merging = win.Merge.create(result);
+    mergeTab = 'changes';
+    $('results').classList.add('merging');
+    $('merge-bar').hidden = false;
+    $('merge-pane').hidden = false;
+    $('merge-confirm').hidden = true;
+    $('edit-texts').hidden = true;
+    $('new-comparison').hidden = true;
+    mergedBox.value = merging.text();
+    redraw();
+    layoutMerge();
+    updateMerge();
+    say('Merging: decide each change, or edit the result by hand.');
+    $('merge-count').focus();
+  }
+
+  function leaveMerge() {
+    merging = null;
+    $('results').classList.remove('merging', 'merge-side', 'merge-show-result');
+    $('merge-bar').hidden = true;
+    $('merge-pane').hidden = true;
+    $('merge-tabs').hidden = true;
+    $('merge-confirm').hidden = true;
+    $('edit-texts').hidden = false;
+    $('new-comparison').hidden = false;
+  }
+
+  function exitMerge(confirmed) {
+    if (!merging) return;
+    var open = merging.total - merging.decided();
+    if (!confirmed && (open > 0 || merging.edited())) {
+      var parts = [];
+      if (open) parts.push(plural(open, 'change is', 'changes are') + ' still undecided');
+      if (merging.edited()) parts.push('your edits to the result will be lost');
+      $('merge-confirm-text').textContent = 'Leave the merge? ' + parts.join(', and ') + '.';
+      $('merge-confirm').hidden = false;
+      $('merge-confirm-no').focus();
+      return;
+    }
+    leaveMerge();
+    redraw();
+    say('');
+    moreButton.focus();
+  }
+
+  // Side by side on a wide screen: the result replaces the right pane.
+  // Otherwise (inline, or a phone) the result is a tab of its own.
+  function layoutMerge() {
+    if (!merging) return;
+    var side = settings.view === 'split' && !(phone && phone.matches) && !isDocMode();
+    var res = $('results');
+    res.classList.toggle('merge-side', side);
+    $('merge-tabs').hidden = side;
+    res.classList.toggle('merge-show-result', !side && mergeTab === 'result');
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-merge-tab]'), function (t) {
+      t.setAttribute('aria-selected', String(t.getAttribute('data-merge-tab') === mergeTab));
+    });
+  }
+
+  function updateMerge() {
+    if (!merging) return;
+    var count = $('merge-count');
+    count.textContent = merging.decided() + ' of ' + merging.total + ' decided';
+    // Lines an ignore option hides take the changed text; say so quietly.
+    $('merge-ignore-note').hidden = !win.Settings.describe(settings).ignored.length;
+    $('merge-undo').disabled = !merging.canUndo();
+    $('merge-redo').disabled = !merging.canRedo();
+  }
+
+  // After a choice, undo or redo: the result and the buttons follow.
+  function mergeChanged() {
+    var top = mergedBox.scrollTop;
+    mergedBox.value = merging.text();
+    mergedBox.scrollTop = top;
+    updateMerge();
+    view.refresh();
+  }
+
+  function mergeChoose(change, choice) {
+    if (!merging) return;
+    if (merging.choose(change, choice)) mergeChanged();
+  }
+
+  function mergeUndo(redo) {
+    if (!merging) return;
+    if (redo ? merging.redo() : merging.undo()) mergeChanged();
+  }
+
+  // The file the merge is saved as: like the changed file (or the original
+  // if only it was a file): encoding, byte order mark, line endings.
+  function mergeTarget() {
+    var side = files.b && !files.b.doc ? 'b' : files.a && !files.a.doc ? 'a' : 'b';
+    var f = files[side];
+    var text = compared[side];
+    var name = f ? f.name : 'merged.txt';
+    var dot = name.lastIndexOf('.');
+    return {
+      name: f ? (dot > 0 ? name.slice(0, dot) + '-merged' + name.slice(dot) : name + '-merged') : name,
+      encoding: f ? f.encoding : 'UTF-8',
+      bom: !!(f && f.bom),
+      eol: win.Merge.eolOf(text),
+      finalNewline: text === '' || /[\r\n]$/.test(text)
+    };
+  }
+
+  function mergedOutput() {
+    var t = mergeTarget();
+    return { target: t, text: win.Merge.finish(merging.text(), t) };
+  }
+
+  $('menu-merge').addEventListener('click', enterMerge);
+  $('merge-exit').addEventListener('click', function () { exitMerge(false); });
+  $('merge-confirm-yes').addEventListener('click', function () { exitMerge(true); });
+  $('merge-confirm-no').addEventListener('click', function () {
+    $('merge-confirm').hidden = true;
+    $('merge-exit').focus();
+  });
+  $('merge-confirm').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); $('merge-confirm').hidden = true; $('merge-exit').focus(); }
+  });
+  $('merge-all-b').addEventListener('click', function () { merging.chooseAll('b'); mergeChanged(); });
+  $('merge-all-a').addEventListener('click', function () { merging.chooseAll('a'); mergeChanged(); });
+  $('merge-undo').addEventListener('click', function () { mergeUndo(false); });
+  $('merge-redo').addEventListener('click', function () { mergeUndo(true); });
+  mergedBox.addEventListener('input', function () {
+    if (!merging) return;
+    merging.edit(mergedBox.value);
+    updateMerge();
+    view.refresh();
+  });
+  $('merge-copy').addEventListener('click', function () {
+    copyText(mergedOutput().text).then(function (ok) {
+      say(ok ? 'Merged text copied.' : 'Copying failed. Select the merged text and copy it by hand.');
+    });
+  });
+  $('merge-download').addEventListener('click', function () {
+    var out = mergedOutput();
+    var enc = win.Merge.encode(out.text, out.target.encoding, out.target.bom);
+    var name = download(new win.Blob([enc.bytes], { type: 'text/plain' }), out.target.name);
+    say('Merged file downloaded as ' + name + ' (' + out.target.encoding + ').' +
+      (enc.lost ? ' ' + plural(enc.lost, 'character', 'characters') + ' can\u2019t be saved in ' + out.target.encoding + ' and became \u201c?\u201d.' : ''));
+  });
+  Array.prototype.forEach.call(doc.querySelectorAll('[data-merge-tab]'), function (t) {
+    t.addEventListener('click', function () {
+      mergeTab = t.getAttribute('data-merge-tab');
+      layoutMerge();
+      if (mergeTab === 'result') mergedBox.focus();
+    });
+  });
+
+  // ---------- Export report ----------
+
+  var exportDialog = $('export-dialog');
+
+  // How much context a report has: lines, or paragraphs in Redline.
+  function contextText() {
+    var n = settings.contextLines;
+    var paras = isDocMode() || settings.view === 'redline';
+    return n + ' ' + (paras ? (n === 1 ? 'paragraph' : 'paragraphs') : (n === 1 ? 'line' : 'lines')) + ' of context';
+  }
+
+  function askReport() {
+    setMenu(false);
+    if (!result) return;
+    $('report-changes-label').textContent = 'Changes only, with ' + contextText();
+    if (exportDialog.showModal) exportDialog.showModal(); else exportDialog.setAttribute('open', '');
+    exportDialog.querySelector('input[name="report-scope"]:checked').focus();
+  }
+
+  // The report: documents in Redline, texts in the view picked; changes
+  // only (with the context lines) or everything.
+  function exportReport(scope) {
+    var docMode = isDocMode();
+    var view = docMode ? 'redline' : settings.view;
+    if (scope === 'changes' && (view === 'split' || view === 'inline')) view = 'changes';
+    if (scope === 'full' && view === 'changes') view = 'inline';
+    var opts = { context: settings.contextLines, lines: docMode };
+    var lay = win.Rows.layout(result, view, opts);
+    if (scope === 'full' && view === 'redline') {
+      var keys = new Set(lay.rows.filter(function (r) { return r.fold; }).map(function (r) { return r.key; }));
+      lay = win.Rows.layout(result, view, Object.assign({}, opts, { expanded: keys }));
+    }
+    var nameOf = function (side) { return files[side] ? files[side].name : side === 'a' ? 'the original text' : 'the changed text'; };
+    var html = win.Report.html({
+      nameA: nameOf('a'), nameB: nameOf('b'),
+      date: new Date().toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }),
+      summary: win.Rows.summary(result, compared.a, compared.b).text,
+      options: win.Settings.describe(settings).text,
+      counters: win.Rows.counters(result.stats),
+      view: view, layout: lay, result: result, detail: settings.detail,
+      docs: docMode ? { a: comparedDocs.a && comparedDocs.a.paragraphs, b: comparedDocs.b && comparedDocs.b.paragraphs } : null,
+      theme: doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+      scope: scope === 'full' ? 'Full text' : 'Changes only, with ' + contextText()
+    });
+    var f = files.b || files.a;
+    var base = f ? f.name.replace(/\.[^.\/]*$/, '') : 'comparison';
+    var name = download(new win.Blob([html], { type: 'text/html' }), base + '-report.html');
+    say('Report downloaded as ' + name + '.');
+  }
+
+  $('menu-report').addEventListener('click', askReport);
+  $('export-cancel').addEventListener('click', function () { exportDialog.close(); });
+  $('export-go').addEventListener('click', function () {
+    var scope = exportDialog.querySelector('input[name="report-scope"]:checked').value;
+    exportDialog.close();
+    exportReport(scope);
+  });
+  exportDialog.addEventListener('close', function () { moreButton.focus(); });
+
+  // ---------- Share links ----------
+
+  var shareBox = $('share-confirm');
+
+  // Copy share link: first a note on what a link holds, then the link.
+  function askShare() {
+    setMenu(false);
+    if (!result || isDocMode()) return;
+    shareBox.hidden = false;
+    $('share-yes').focus();
+  }
+
+  function closeShare() {
+    shareBox.hidden = true;
+    moreButton.focus();
+  }
+
+  function copyShareLink() {
+    shareBox.hidden = true;
+    win.Share.encode({
+      a: compared.a, b: compared.b,
+      nameA: files.a ? files.a.name : '', nameB: files.b ? files.b.name : '',
+      options: win.Settings.diffOptions(settings)
+    }).then(function (data) {
+      var url = win.Share.link(win.location.href, data);
+      if (url.length > win.Share.MAX_LINK) {
+        say('Too long to share as a link \u2014 use Download patch or Export report instead.');
+        return;
+      }
+      return copyText(url).then(function (ok) {
+        say(ok ? 'Share link copied. Anyone with it can read both texts.' : 'Copying the link failed.');
+      });
+    }, function () {
+      say('The share link could not be made.');
+    }).then(function () { moreButton.focus(); });
+  }
+
+  // Opens a shared link: both texts, their names and the options, then
+  // compares. A damaged link leaves the page empty. The link is taken out
+  // of the address bar once read.
+  function openShared(data) {
+    return win.Share.decode(data).then(function (p) {
+      clearAll();
+      setText('a', p.a);
+      setText('b', p.b);
+      ['a', 'b'].forEach(function (side) {
+        var name = side === 'a' ? p.nameA : p.nameB;
+        if (!name) return;
+        files[side] = { name: name, size: new win.TextEncoder().encode(side === 'a' ? p.a : p.b).length, encoding: 'UTF-8', bom: false,
+          note: 'Opened from a shared link, which stores the text as UTF-8.', edited: false };
+        showFileInfo(side);
+      });
+      // The options apply to this comparison; they are not saved.
+      settings = win.Settings.clean(Object.assign({}, settings, p.options));
+      syncControls();
+      compareAndShow();
+      say('Opened from a shared link.');
+    }, function (e) {
+      say(e.message === 'This shared link was made by a newer version of Text Diff.' ? e.message + ' Nothing was opened.'
+        : 'This shared link is damaged or incomplete, so nothing was opened.');
+    }).then(function () {
+      if (win.history && win.history.replaceState) win.history.replaceState(null, '', win.location.href.replace(/#.*$/, ''));
+    });
+  }
+
+  function checkHash() {
+    var data = win.Share.fromHash(win.location.hash);
+    if (data !== null) openShared(data);
+  }
+
+  $('menu-share').addEventListener('click', askShare);
+  $('share-yes').addEventListener('click', copyShareLink);
+  $('share-no').addEventListener('click', closeShare);
+  shareBox.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeShare(); }
+  });
+  win.addEventListener('hashchange', checkHash);
 
   // ---------- Document layout: the sidebar ----------
 
@@ -449,6 +774,10 @@ var App = (function (win) {
 
   function renderSidebar() {
     var on = isDocMode() && !!layout;
+    $('menu-merge').hidden = isDocMode();
+    $('merge-doc-note').hidden = !isDocMode();
+    $('menu-share').hidden = isDocMode();
+    $('share-doc-note').hidden = !isDocMode();
     sidebar.hidden = !on;
     sheetOpen.hidden = !on;
     $('results').classList.toggle('doc-layout', on);
@@ -550,6 +879,7 @@ var App = (function (win) {
 
   function reset() {
     cancelRun();
+    shareBox.hidden = true;
     comparedDocs = { a: null, b: null };
     wasDocMode = false;
     sidebar.hidden = true;
@@ -590,7 +920,7 @@ var App = (function (win) {
       var reopenLabel = doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen');
       var home = screen === 'results' ? $('chip-' + side) : $('file-info-' + side);
       if (reopenLabel.parentNode !== home) home.appendChild(reopenLabel);
-      reopenLabel.hidden = !files[side] || !!files[side].doc;
+      reopenLabel.hidden = !files[side] || !!files[side].doc || !files[side].bytes;
     });
     if (screen === 'start') refreshGutters();
   }
@@ -815,7 +1145,7 @@ var App = (function (win) {
     var f = files[side];
     box.hidden = !f;
     note.hidden = !f || !f.note;
-    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f || !!f.doc;
+    doc.querySelector('[data-reopen="' + side + '"]').closest('.reopen').hidden = !f || !!f.doc || !f.bytes;
     updatePane(side);
     if (!f) return;
     note.textContent = f.note || '';
@@ -1033,7 +1363,8 @@ var App = (function (win) {
   var mac = /Mac|iPhone|iPad/.test(win.navigator.platform || '');
   if (mac) $('kbd-hint').replaceChildren((function () { var k = doc.createElement('kbd'); k.textContent = '\u2318'; return k; }()), doc.createTextNode(' + '), (function () { var k = doc.createElement('kbd'); k.textContent = 'Enter'; return k; }()));
   doc.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    // Not while merging: comparing again would drop the merge.
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !merging) {
       e.preventDefault();
       compareAndShow();
     }
@@ -1075,16 +1406,8 @@ var App = (function (win) {
     });
   });
   $('download-patch').addEventListener('click', function () {
-    var blob = new win.Blob([makePatch()], { type: 'text/x-diff' });
-    var url = win.URL.createObjectURL(blob);
-    var link = doc.createElement('a');
-    link.href = url;
-    link.download = patchFileName();
-    doc.body.appendChild(link);
-    link.click();
-    link.remove();
-    win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 10000);
-    say('Patch downloaded as ' + link.download + '.');
+    var name = download(new win.Blob([makePatch()], { type: 'text/x-diff' }), patchFileName());
+    say('Patch downloaded as ' + name + '.');
   });
   $('cancel').addEventListener('click', function () {
     cancelRun();
@@ -1255,6 +1578,57 @@ var App = (function (win) {
   prev.addEventListener('click', function () { step(-1); });
   next.addEventListener('click', function () { step(1); });
 
+  // Typing in a text box, a field or the merged result: single-key and
+  // undo shortcuts are left to it.
+  function typing(t) {
+    return !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable);
+  }
+
+  var shortcutsDialog = $('shortcuts-dialog');
+  function showShortcuts() {
+    setMenu(false);
+    if (shortcutsDialog.open) return;
+    if (shortcutsDialog.showModal) shortcutsDialog.showModal(); else shortcutsDialog.setAttribute('open', '');
+    $('shortcuts-close').focus();
+  }
+  $('menu-shortcuts').addEventListener('click', showShortcuts);
+  $('shortcuts-close').addEventListener('click', function () { shortcutsDialog.close(); });
+
+  var VIEWS = ['split', 'inline', 'changes', 'redline'];
+
+  // Shortcuts outside text boxes: ? this list; Alt+1 to 4 the views (by key
+  // position, so Option+digit works on a Mac); M merging; Ctrl+Z and
+  // Ctrl+Shift+Z (Ctrl+Y) undo and redo merge choices.
+  doc.addEventListener('keydown', function (e) {
+    if (typing(e.target) || e.defaultPrevented) return;
+    var mod = e.ctrlKey || e.metaKey;
+    if (e.key === '?' && !mod && !e.altKey) {
+      e.preventDefault();
+      showShortcuts();
+      return;
+    }
+    var digit = /^Digit([1-4])$/.exec(e.code);
+    if (digit && e.altKey && !mod && !e.shiftKey && result && app.getAttribute('data-screen') === 'results') {
+      e.preventDefault();
+      var radio = doc.querySelector('#toolbar input[name="view"][value="' + VIEWS[Number(digit[1]) - 1] + '"]');
+      if (radio && !radio.checked) {
+        radio.checked = true;
+        radio.dispatchEvent(new win.Event('change', { bubbles: true }));
+      }
+      say('View: ' + radio.parentNode.textContent.trim() + '.');
+      return;
+    }
+    if (merging && mod && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+      e.preventDefault();
+      mergeUndo(e.code === 'KeyY' || e.shiftKey);
+      return;
+    }
+    if (!mod && !e.altKey && (e.key === 'm' || e.key === 'M') && app.getAttribute('data-screen') === 'results' && canMerge() && !merging) {
+      e.preventDefault();
+      enterMerge();
+    }
+  });
+
   // Alt+Up and Alt+Down move between changes, except while editing text.
   doc.addEventListener('keydown', function (e) {
     if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
@@ -1278,6 +1652,7 @@ var App = (function (win) {
   updatePane('b');
   setScreen('start');
   updateNav();
+  checkHash();
 
   return {
     theme: theme,

@@ -238,10 +238,42 @@
               <label class="check"><input type="radio" name="textFont" value="mono"> Monospace</label>
               <label class="check"><input type="radio" name="textFont" value="proportional"> Proportional</label>
             </fieldset>
+            <button type="button" id="menu-merge" class="menu-item" aria-keyshortcuts="M">Merge<span class="menu-key" aria-hidden="true">M</span></button>
+            <p id="merge-doc-note" class="menu-note" hidden>Merging works for text files; documents can be exported as a report instead.</p>
+            <button type="button" id="menu-report" class="menu-item">Export report</button>
+            <button type="button" id="menu-share" class="menu-item">Copy share link</button>
+            <p id="share-doc-note" class="menu-note" hidden>Share links work for text comparisons only.</p>
             <button type="button" id="menu-options" class="menu-item">Comparison options</button>
+            <button type="button" id="menu-shortcuts" class="menu-item" aria-keyshortcuts="Shift+Slash">Keyboard shortcuts<span class="menu-key" aria-hidden="true">?</span></button>
             <button type="button" id="menu-new" class="menu-item phone-only" aria-keyshortcuts="Alt+N">New comparison</button>
           </div>
         </div>
+      </div>
+      <div class="merge-bar" id="merge-bar" role="group" aria-labelledby="merge-count" hidden>
+        <span class="merge-count" id="merge-count" role="status"></span>
+        <button type="button" class="button small" id="merge-all-b">Use all changed</button>
+        <button type="button" class="button small" id="merge-all-a">Keep all original</button>
+        <button type="button" class="button small" id="merge-undo" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button type="button" class="button small" id="merge-redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" title="Redo (Ctrl+Shift+Z)">Redo</button>
+        <span class="merge-note" id="merge-ignore-note" hidden>Ignored differences use the changed text</span>
+        <span class="toolbar-gap"></span>
+        <button type="button" class="button small" id="merge-copy">Copy merged text</button>
+        <button type="button" class="button small" id="merge-download">Download merged file</button>
+        <button type="button" class="button small" id="merge-exit">Exit merge</button>
+        <div id="merge-confirm" class="confirm" role="alertdialog" aria-labelledby="merge-confirm-text" hidden>
+          <p id="merge-confirm-text"></p>
+          <button type="button" id="merge-confirm-yes" class="button">Leave</button>
+          <button type="button" id="merge-confirm-no" class="button ghost">Stay</button>
+        </div>
+      </div>
+      <div id="share-confirm" class="confirm share-confirm" role="alertdialog" aria-labelledby="share-confirm-text" hidden>
+        <p id="share-confirm-text">Anyone with this link can read both texts. It’s not stored anywhere — the text is inside the link.</p>
+        <button type="button" id="share-yes" class="button">Copy link</button>
+        <button type="button" id="share-no" class="button ghost">Cancel</button>
+      </div>
+      <div class="merge-tabs" id="merge-tabs" role="tablist" aria-label="Merging" hidden>
+        <button type="button" role="tab" id="merge-tab-changes" data-merge-tab="changes" aria-selected="true" aria-controls="diff">Changes</button>
+        <button type="button" role="tab" id="merge-tab-result" data-merge-tab="result" aria-selected="false" aria-controls="merge-pane">Merged result</button>
       </div>
       <p id="patch-note" class="note" hidden></p>
       <section id="invisible" class="invisible" aria-labelledby="invisible-title" hidden>
@@ -271,11 +303,54 @@
         </aside>
         <div id="diff" class="diff" role="table" aria-label="Differences" tabindex="0" hidden></div>
         <div class="change-map" id="change-map" aria-hidden="true" hidden><canvas></canvas><div class="map-frame"></div></div>
+        <section class="merge-pane" id="merge-pane" aria-labelledby="merge-title" hidden>
+          <h3 class="merge-title" id="merge-title">Merged result</h3>
+          <textarea id="merged" dir="auto" spellcheck="false" autocomplete="off" autocapitalize="off" aria-labelledby="merge-title" aria-describedby="merge-help"></textarea>
+          <p class="sr-only" id="merge-help">The text being built. You can edit it; your edits stay when you decide other changes.</p>
+        </section>
       </div>
       <p id="announce" class="sr-only" aria-live="polite"></p>
       <p class="status-bar" id="status-bar" hidden></p>
     </section>
   </main>
+
+  <dialog id="shortcuts-dialog" class="extracted shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="extracted-head">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <button type="button" class="button" id="shortcuts-close">Close</button>
+    </div>
+    <table class="shortcuts">
+      <thead><tr><th scope="col">Action</th><th scope="col">Windows and Linux</th><th scope="col">Mac</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Compare</th><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td><kbd>⌘</kbd> + <kbd>Enter</kbd></td></tr>
+        <tr><th scope="row">Previous or next change</th><td><kbd>Alt</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td><td><kbd>⌥</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td></tr>
+        <tr><th scope="row">Side by side, Inline, Changes only, Redline</th><td><kbd>Alt</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td><kbd>⌥</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td></tr>
+        <tr><th scope="row">New comparison</th><td><kbd>Alt</kbd> + <kbd>N</kbd></td><td><kbd>⌥</kbd> + <kbd>N</kbd></td></tr>
+        <tr><th scope="row">Merge mode</th><td><kbd>M</kbd></td><td><kbd>M</kbd></td></tr>
+        <tr><th scope="row">Undo or redo while merging</th><td><kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td><kbd>⌘</kbd> + <kbd>Z</kbd>, <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td></tr>
+        <tr><th scope="row">This list</th><td><kbd>?</kbd></td><td><kbd>?</kbd></td></tr>
+        <tr><th scope="row">Close a dialog or menu</th><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
+      </tbody>
+    </table>
+    <p class="note">M and ? don’t work while you type in a text box. With a screen reader in browse mode, the reader may take M first; use the ⋯ menu instead. Escape never clears anything.</p>
+    <p class="note">Firefox on Linux may use <kbd>Alt</kbd> + a digit to switch tabs; use the view buttons there.</p>
+  </dialog>
+
+  <dialog id="export-dialog" class="extracted export-dialog" aria-labelledby="export-title" aria-describedby="export-note">
+    <div class="extracted-head">
+      <h2 id="export-title">Export report</h2>
+    </div>
+    <p class="note" id="export-note">One HTML file of this comparison to keep, send or print. It holds the texts as shown here, and nothing in it loads from anywhere.</p>
+    <fieldset class="export-scope">
+      <legend>What to include</legend>
+      <label class="check"><input type="radio" name="report-scope" value="changes" checked> <span id="report-changes-label">Changes only</span></label>
+      <label class="check"><input type="radio" name="report-scope" value="full"> Full text</label>
+    </fieldset>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="export-go">Export</button>
+      <button type="button" class="button ghost" id="export-cancel">Cancel</button>
+    </div>
+  </dialog>
 
   <dialog id="extracted" class="extracted" aria-labelledby="extracted-title">
     <div class="extracted-head">
@@ -307,6 +382,9 @@
 <script src="assets/js/invisible.js"></script>
 <script src="assets/js/rows.js"></script>
 <script src="assets/js/outline.js"></script>
+<script src="assets/js/merge.js"></script>
+<script src="assets/js/share.js"></script>
+<script src="assets/js/report.js"></script>
 <script src="assets/js/view.js"></script>
 <script src="assets/js/editor.js"></script>
 <script src="assets/js/runner.js"></script>

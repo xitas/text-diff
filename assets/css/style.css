@@ -1522,6 +1522,220 @@ ins.word {
   pointer-events: none;
 }
 
+/* ===== Merging ===== */
+.merge-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.625rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.merge-count {
+  font-weight: 600;
+}
+
+.merge-note {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.merge-bar .confirm {
+  flex-basis: 100%;
+}
+
+.merge-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.5rem 1.25rem 0;
+  padding: 0.125rem;
+  background: var(--seg-bg);
+  border-radius: 0.75rem;
+}
+
+.merge-tabs [role="tab"] {
+  flex: 1;
+  min-height: 2.25rem;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0.625rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.merge-tabs [role="tab"][aria-selected="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* A change's choices, on a line of their own at the top of its first row. */
+.merge-choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.8125rem;
+}
+
+.merge-choice {
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  background: var(--chip-bg);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.merge-choice:hover {
+  background: var(--button-hover);
+}
+
+/* The choice made: a solid inverted fill. */
+.merge-choice[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.merge-state {
+  color: var(--text-muted);
+}
+
+.merge-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 0.5rem;
+}
+
+.merge-title {
+  margin: 0 0 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.merge-pane textarea {
+  flex: 1;
+  width: 100%;
+  height: max(20rem, calc(100vh - 20rem));
+  padding: 0.5rem 0.75rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+/* Tabs (inline view, phones): one of the changes and the result shows. */
+.results.merging:not(.merge-side):not(.merge-show-result) .merge-pane,
+.results.merge-show-result .diff,
+.results.merge-show-result .change-map {
+  display: none;
+}
+
+.results.merge-show-result .merge-pane {
+  margin-left: 0;
+}
+
+/* The export dialog. */
+.export-dialog {
+  /* fit-content: a modal dialog stretches between its edges otherwise. */
+  height: fit-content;
+  width: min(30rem, 94vw);
+}
+
+.export-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.25rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-scope legend {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.share-confirm {
+  margin: 0.5rem 1.25rem 0;
+}
+
+.menu-note {
+  max-width: 15rem;
+  margin: 0.25rem 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.menu-key {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* The list of keyboard shortcuts. */
+.shortcuts-dialog {
+  /* fit-content: a modal dialog stretches between its edges otherwise. */
+  height: fit-content;
+  width: min(42rem, 94vw);
+}
+
+.shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.shortcuts th,
+.shortcuts td {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.shortcuts thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.shortcuts tbody th {
+  font-weight: 400;
+}
+
+/* A paragraph whose words stayed but whose kind changed. */
+.kind-note {
+  margin-left: 0.75em;
+  color: var(--text-muted);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
 /* ===== Status bar ===== */
 .status-bar {
   display: flex;
@@ -1808,6 +2022,8 @@ del {
   .icon-button,
   .chip,
   .chip-file,
+  .merge-choice,
+  .merge-tabs [role="tab"],
   .menu-item,
   .segmented span,
   .reopen select,

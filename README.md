@@ -18,6 +18,15 @@ Try it at https://xitas.github.io/text-diff/.
 
 ![Two Urdu PDFs compared: the text reads right to left and one changed word is marked](docs/images/document-rtl-dark.png)
 
+![Merge mode in the dark theme: Keep original, Use changed and Use both on each change, with the merged result beside the changes](docs/images/merge-dark.png)
+
+## Merge, share and export
+
+- **Merge** (from the ⋯ menu, or M): decide each change — keep the original, use the changed text, or both — and edit the merged result by hand; your edits stay when you decide other changes. Download it with the same encoding, byte order mark and line endings as the changed file.
+- **Share link**: puts both texts and the options inside the link itself, after the `#`, which browsers never send to a server. Nothing is stored anywhere, but anyone with the link can read both texts, and the page says so before copying.
+- **Export report**: one HTML file of the comparison, with no scripts and nothing to load, that reads well on screen, in print and in grayscale.
+- **Keyboard**: press ? for the list of shortcuts.
+
 ## Documents
 
 Besides plain text, Text Diff reads PDF, Word (.docx) and OpenDocument (.odt) files, also in your browser. It compares their text paragraph by paragraph and shows where each change is: the page when it is known, otherwise the nearest heading. Headings, list items and table cells keep their kind, and right-to-left text (Arabic, Urdu, Hebrew) reads right to left. View extracted text shows exactly what was compared.
@@ -34,6 +43,7 @@ npm run serve          # http://127.0.0.1:8173/text-diff/
 npm test               # unit tests
 npm run test:slow      # large generated tests
 npm run test:browser   # Chromium and Firefox
+npm run test:browser:chromium   # one browser (also test:browser:firefox)
 npm run screenshots    # the screenshots above, from Playwright's own browser
 node tools/make-fixtures.js       # the small Word and OpenDocument test files
 node tools/make-pdf-fixtures.js   # the Urdu test PDFs (made once, then committed)
