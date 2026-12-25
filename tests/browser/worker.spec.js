@@ -1,6 +1,8 @@
 'use strict';
 // Comparisons run in a Web Worker (or in slices on the page when no worker
-// can start): progress, Cancel, newer-wins, and loading from file://.
+// can start): Cancel, newer-wins, and loading from file://. (Progress and
+// the page staying responsive during a slow comparison are checked in
+// test:slow, in tests/slow/worker-browser.test.js.)
 const { test, expect } = require('@playwright/test');
 const B = require('../helpers/bench-texts.js');
 const { FILE_URL, compareNow } = require('./helpers.js');
@@ -22,37 +24,6 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
       if (setup) await page.addInitScript(setup);
       await page.goto('./');
       await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'blob-worker' : 'page');
-    });
-
-    test('a slow comparison shows progress, keeps the page responsive and finishes', async ({ page }) => {
-      await load(page, SLOW.a, SLOW.b);
-      await compareNow(page);
-      await expect(page.locator('#progress')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
-      await expect(page.locator('#progress-text')).toHaveText(/^Comparing/);
-      // The page keeps painting while the comparison runs. The frame in
-      // which the result arrives (copying it from the worker and laying it
-      // out) is measured on its own.
-      const { gap, arrival } = await page.evaluate(async () => {
-        let last = performance.now();
-        let worst = 0;
-        const t0 = last;
-        for (;;) {
-          await new Promise((r) => requestAnimationFrame(r));
-          const t = performance.now();
-          if (!App.busy()) return { gap: worst, arrival: t - last };
-          worst = Math.max(worst, t - last);
-          last = t;
-          if (t - t0 > 30000) return { gap: worst, arrival: 0 };
-        }
-      });
-      test.info().annotations.push({ type: 'perf', description: `longest gap ${gap.toFixed(0)} ms, result arrival ${arrival.toFixed(0)} ms` });
-      // The worker never stalls the page; on the page, aligning stalls it
-      // for at most its 400 ms budget plus one slice.
-      expect(gap, 'longest pause between frames').toBeLessThan(name === 'worker' ? 200 : 800);
-      expect(arrival, 'the frame that shows the result').toBeLessThan(1500);
-      await expect(page.locator('#summary')).toHaveText(/changed/);
-      await expect(page.locator('#progress')).toBeHidden();
     });
 
     test('Cancel stops the comparison and keeps the previous result', async ({ page }) => {

@@ -28,7 +28,7 @@ test('runs on every push and pull request', () => {
 test('the Playwright image matches the installed version', () => {
   const installed = lock.packages['node_modules/@playwright/test'].version;
   const images = [...yml.matchAll(/mcr\.microsoft\.com\/playwright:v([0-9.]+)-/g)].map((m) => m[1]);
-  assert.deepEqual(images, [installed]);
+  assert.deepEqual(images, [installed, installed], 'the slow and browser jobs');
 });
 
 test('unit tests on Node 22 and 24; browsers in parallel jobs', () => {
