@@ -16,7 +16,10 @@ const zlib = require('node:zlib');
 const Zip = require('../assets/js/zip.js');
 
 const DIR = path.join(__dirname, '..', 'assets', 'icons');
-// Dark mode: the same mark, light square and dark bars.
+// Dark mode: the same mark, light square and dark bars, as the header
+// shows it in the dark theme. The PNG icons use it too: they can't follow
+// the theme, and a light square stands out on dark home screens and
+// taskbars as well as on light ones.
 const DARK = { square: '#e8e8e8', bars: '#1c1c1c' };
 
 // Reads the mark from the source SVG: the square and the bars.
@@ -125,15 +128,17 @@ function faviconSvg(mark) {
 
 function build() {
   const mark = readSource(fs.readFileSync(path.join(DIR, 'icon.svg'), 'utf8'));
+  const light = { ...mark, square: DARK.square, barColor: DARK.bars };
   return {
+    // The favicon SVG switches with the theme.
     'favicon.svg': Buffer.from(faviconSvg(mark)),
-    'favicon-32.png': png(render(mark, 32), 32),
-    'apple-touch-icon.png': png(render(mark, 180, { full: true }), 180),
-    'icon-192.png': png(render(mark, 192), 192),
-    'icon-512.png': png(render(mark, 512), 512),
-    // Maskable: the platform crops it; the mark stays inside the central
-    // circle of 80% of the width (the safe zone).
-    'icon-maskable-512.png': png(render(mark, 512, { full: true, scale: 0.8 }), 512),
+    'favicon-32.png': png(render(light, 32), 32),
+    'apple-touch-icon.png': png(render(light, 180, { full: true }), 180),
+    'icon-192.png': png(render(light, 192), 192),
+    'icon-512.png': png(render(light, 512), 512),
+    // Maskable: the platform crops it; the light background fills it and
+    // the mark stays inside the central circle (the safe zone).
+    'icon-maskable-512.png': png(render(light, 512, { full: true, scale: 0.8 }), 512),
   };
 }
 
@@ -144,4 +149,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, readSource };
+module.exports = { build, readSource, DARK };

@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { build, readSource } = require('../../tools/make-icons.js');
+const { build, readSource, DARK } = require('../../tools/make-icons.js');
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'icons');
 const SIZES = { 'favicon-32.png': 32, 'apple-touch-icon.png': 180, 'icon-192.png': 192, 'icon-512.png': 512, 'icon-maskable-512.png': 512 };
@@ -39,16 +39,30 @@ test('sizes, and monochrome: only the square\u2019s and the bars\u2019 grays', (
   assert.match(fs.readFileSync(path.join(DIR, 'favicon.svg'), 'utf8'), /@media \(prefers-color-scheme:dark\)/);
 });
 
-test('the maskable icon is full-bleed; the others have see-through corners', () => {
+// A pixel of a PNG made by the tool (no filter, RGBA): [r, g, b, a].
+function pixel(name, x, y) {
   const zlib = require('node:zlib');
-  // The first pixel of a PNG made by the tool (no filter, RGBA).
-  const corner = (name) => {
-    const bytes = fs.readFileSync(path.join(DIR, name));
-    const idat = bytes.indexOf('IDAT');
-    const raw = zlib.inflateSync(bytes.subarray(idat + 4, idat + 4 + bytes.readUInt32BE(idat - 4)));
-    return raw[4]; // alpha of the top-left pixel
-  };
-  assert.equal(corner('icon-512.png'), 0);
-  assert.equal(corner('icon-maskable-512.png'), 255);
-  assert.equal(corner('apple-touch-icon.png'), 255);
+  const bytes = fs.readFileSync(path.join(DIR, name));
+  const size = bytes.readUInt32BE(16);
+  const idat = bytes.indexOf('IDAT');
+  const raw = zlib.inflateSync(bytes.subarray(idat + 4, idat + 4 + bytes.readUInt32BE(idat - 4)));
+  const i = y * (size * 4 + 1) + 1 + x * 4;
+  return [...raw.subarray(i, i + 4)];
+}
+
+test('the maskable icon is full-bleed; the others have see-through corners', () => {
+  assert.equal(pixel('icon-512.png', 0, 0)[3], 0);
+  assert.equal(pixel('icon-maskable-512.png', 0, 0)[3], 255);
+  assert.equal(pixel('apple-touch-icon.png', 0, 0)[3], 255);
+});
+
+test('the PNG icons are a light square with dark bars; the favicon SVG follows the theme', () => {
+  const hex = (p) => '#' + p.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+  for (const [name, size] of Object.entries(SIZES)) {
+    // A spot in the square (below the bars), and one on the middle bar.
+    assert.equal(hex(pixel(name, Math.round(size / 2), Math.round(size * 0.88))), DARK.square, `${name} square`);
+    assert.equal(hex(pixel(name, Math.round(size / 2), Math.round(size / 2))), DARK.bars, `${name} bar`);
+  }
+  const svg = fs.readFileSync(path.join(DIR, 'favicon.svg'), 'utf8');
+  assert.match(svg, /\.s\{fill:#222222\}\.b\{stroke:#f2f2f2\}@media \(prefers-color-scheme:dark\)\{\.s\{fill:#e8e8e8\}\.b\{stroke:#1c1c1c\}\}/);
 });
