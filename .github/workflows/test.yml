@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        browser: [chromium, firefox, webkit]
     env:
       # Firefox refuses to start as root unless HOME is root's own.
       HOME: /root
@@ -70,6 +70,7 @@ jobs:
       - run: npm ci --omit=optional
         timeout-minutes: 2
       # One job per browser, in parallel: each well under the 5-minute limit.
+      # WebKit (Safari's engine) runs a small smoke suite.
       - run: npm run test:browser:${{ matrix.browser }}
         timeout-minutes: 4
       - name: Upload trace and screenshot

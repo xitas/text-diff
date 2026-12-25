@@ -10,6 +10,7 @@
     "test:browser": "playwright test",
     "test:browser:chromium": "playwright test --project=chromium",
     "test:browser:firefox": "playwright test --project=firefox",
+    "test:browser:webkit": "playwright test --project=webkit",
     "serve": "node tools/serve.js",
     "screenshots": "node tools/screenshots.js",
     "perf": "node tools/perf.js"

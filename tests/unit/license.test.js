@@ -32,7 +32,7 @@ test('package.json is private, licensed and has test-only dev dependencies', () 
   // the vendor test and npm audit; the page never loads it from here).
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'diff', 'pdfjs-dist']);
   for (const v of Object.values(pkg.devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/, 'pinned exactly');
-  for (const s of ['test', 'test:slow', 'test:browser', 'test:browser:chromium', 'test:browser:firefox']) assert.ok(pkg.scripts[s], s);
+  for (const s of ['test', 'test:slow', 'test:browser', 'test:browser:chromium', 'test:browser:firefox', 'test:browser:webkit']) assert.ok(pkg.scripts[s], s);
 });
 
 test('README explains the license and contributing in plain words', () => {

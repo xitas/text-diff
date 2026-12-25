@@ -21,8 +21,11 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // The full suite in Chromium and Firefox; WebKit (Safari's engine) runs
+    // a small smoke suite of its own, and only that.
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /smoke\.spec\.js/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: /smoke\.spec\.js/ },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /smoke\.spec\.js/ },
   ],
   webServer: {
     command: `node tools/serve.js ${PORT}`,
