@@ -100,3 +100,21 @@ test('a decompression bomb stops at the size limit', async () => {
   assert.ok(data.length < 32000);
   await assert.rejects(Share.decode(data), (e) => e.reason === 'size');
 });
+
+test('random damage to a link never escapes as anything but a refusal', async () => {
+  const good = await Share.encode({ a: 'Some original text\nwith lines\n', b: 'Some changed text\nwith lines\n', nameA: 'a.txt', nameB: 'b.txt', options: { ignoreCase: true } });
+  const rnd = require('../helpers/random.js').rng(9);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  for (let i = 0; i < 200; i++) {
+    const chars = [...good];
+    for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) chars[Math.floor(rnd() * chars.length)] = alphabet[Math.floor(rnd() * alphabet.length)];
+    const data = rnd() < 0.2 ? chars.join('').slice(0, Math.floor(rnd() * chars.length)) : chars.join('');
+    try {
+      const back = await Share.decode(data);
+      // A change the checksum can't see would have to decode cleanly.
+      assert.equal(typeof back.a, 'string');
+    } catch (e) {
+      assert.ok(['format', 'size', 'checksum', 'content'].includes(e.reason), e.message);
+    }
+  }
+});
