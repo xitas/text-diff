@@ -41,8 +41,12 @@ test('offline: the app, a comparison and a Word file; PDFs once saved for offlin
   await open(page, 'b', pdf);
   await expect(page.locator('#status')).toHaveText('terms.pdf can\u2019t be read offline yet. Go online once, or choose \u201cMake PDF reading available offline\u201d in the \u22ef menu, and open it again.');
   await expect(page.locator('#text-b')).toHaveValue('one\nthree\n');
-  // Online again: save PDF reading for offline use, from the menu.
+  // Online again, the next PDF gets a fresh worker (not the page).
   await context.setOffline(false);
+  await open(page, 'b', pdf);
+  await expect(page.locator('#doc-b .doc-card-title')).toHaveText('PDF document');
+  expect(await page.evaluate(() => App.pdfReader())).toBe('worker');
+  // Save PDF reading for offline use, from the menu.
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await openMenu(page);
   await page.getByRole('button', { name: /^Make PDF reading available offline \(1\.\d MB\)$/ }).click();

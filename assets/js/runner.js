@@ -201,7 +201,7 @@ var Runner = (function (win) {
   var CMAPS = 'assets/vendor/pdfjs/cmaps/';
   var PDF_WORKER = 'assets/js/pdf-worker.js';
   var PDF_KINDS = ['worker', 'blob-worker', 'page'];
-  var pdfKind = 0; // the first kind of PDF reader worth trying
+  var pdfKind = 0; // the first kind worth trying (past ones the browser refuses outright)
   var scripts = {};
 
   // Loads a script of the page once (a plain script, allowed by the policy
@@ -287,8 +287,9 @@ var Runner = (function (win) {
         worker.onerror = function (e) {
           if (e && e.preventDefault) e.preventDefault();
           stopWorker();
-          // A worker that never started: try the next kind from now on.
-          if (!started) { pdfKind = Math.max(pdfKind, k + 1); start(k + 1); } else fail('could not be read', true);
+          // A worker that never started (perhaps pdf.js couldn't load,
+          // offline): try the next kind now, but a fresh worker next time.
+          if (!started) start(k + 1); else fail('could not be read', true);
         };
         worker.onmessage = function (e) {
           var m = e.data || {};
