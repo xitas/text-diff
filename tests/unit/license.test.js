@@ -46,15 +46,62 @@ test('README explains the license and contributing in plain words', () => {
   assert.ok(readme.includes("Bug reports and ideas are welcome as issues. Pull requests aren't accepted at the moment."));
 });
 
-test('README images exist, have alt text and stay small', () => {
+// Every path the README points at: Markdown links and images, and the
+// href, src and srcset of its HTML. Outside addresses and #anchors aside.
+function readmePaths(readme) {
+  const found = [
+    ...[...readme.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]),
+    ...[...readme.matchAll(/\b(?:href|src|srcset)="([^"]+)"/g)].map((m) => m[1]),
+  ];
+  return found.filter((p) => !/^(https?:|mailto:|#)/.test(p));
+}
+
+test('README links and image paths exist', () => {
+  const paths = readmePaths(read('README.md'));
+  assert.ok(paths.length > 10);
+  for (const p of paths) {
+    assert.ok(!p.startsWith('/') && !p.includes('\\'), `${p} is relative, with forward slashes`);
+    assert.ok(fs.existsSync(path.join(ROOT, p.replace(/#.*$/, ''))), `${p} exists`);
+  }
+  // Case-correct, as on GitHub Pages: each part matches a real name.
+  for (const p of paths) {
+    let dir = ROOT;
+    for (const part of p.replace(/#.*$/, '').replace(/\/$/, '').split('/')) {
+      assert.ok(fs.readdirSync(dir).includes(part), `${p}: ${part} with this case`);
+      dir = path.join(dir, part);
+    }
+  }
+});
+
+test('README pictures live in media/, have alt text and stay small', () => {
   const readme = read('README.md');
-  const images = [...readme.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)];
-  assert.ok(images.length > 0);
-  for (const [, alt, src] of images) {
-    assert.ok(alt.trim().length > 10, `alt text for ${src}`);
-    assert.match(src, /^docs\/images\/[a-z0-9-]+\.png$/);
-    const size = fs.statSync(path.join(ROOT, src)).size;
-    assert.ok(size < 300 * 1024, `${src} is ${Math.round(size / 1024)} KB`);
+  const images = readmePaths(readme).filter((p) => /\.(png|gif|svg|jpe?g)$/.test(p));
+  assert.ok(images.includes('media/hero-light.png') && images.includes('media/hero-dark.png'));
+  assert.ok(images.includes('media/demo.gif'));
+  for (const src of images) {
+    if (src.startsWith('assets/icons/')) continue; // the app icon in the header
+    assert.match(src, /^media\/[a-z0-9-]+\.(png|gif)$/);
+  }
+  // Every <img> has alt text; every picture of the app says what it shows
+  // (the icon is decorative, and badges are named by their short labels).
+  for (const [tag] of readme.matchAll(/<img\b[^>]*>/g)) {
+    const alt = /\balt="([^"]*)"/.exec(tag);
+    assert.ok(alt, `alt on ${tag}`);
+    if (/src="media\//.test(tag)) assert.ok(alt[1].length > 20, `alt text on ${tag}`);
+  }
+  for (const [, alt, src] of readme.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)) assert.ok(alt.length > 20, `alt text for ${src}`);
+  // Each file in media/: PNGs under 300 KB, the demo GIF under 2 MB and at most 720 px wide.
+  const files = fs.readdirSync(path.join(ROOT, 'media'));
+  assert.ok(!fs.existsSync(path.join(ROOT, 'docs', 'images')), 'README images moved to media/');
+  for (const f of files) {
+    const bytes = fs.readFileSync(path.join(ROOT, 'media', f));
+    if (f.endsWith('.gif')) {
+      assert.ok(bytes.length < 2 * 1024 * 1024, `${f} is ${(bytes.length / 1024 / 1024).toFixed(2)} MB`);
+      assert.ok(bytes.readUInt16LE(6) <= 720, `${f} is ${bytes.readUInt16LE(6)} px wide`);
+    } else {
+      assert.match(f, /\.png$/);
+      assert.ok(bytes.length < 300 * 1024, `${f} is ${Math.round(bytes.length / 1024)} KB`);
+    }
   }
 });
 

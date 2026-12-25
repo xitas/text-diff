@@ -14,6 +14,7 @@
     "test:a11y": "playwright test --project=a11y",
     "serve": "node tools/serve.js",
     "screenshots": "node tools/screenshots.js",
+    "readme-media": "node tools/make-readme-media.js",
     "perf": "node tools/perf.js"
   },
   "engines": {

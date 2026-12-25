@@ -50,7 +50,7 @@ test('routing: the page, the shell, pdf.js; nothing else is handled', () => {
   assert.equal(r(`${SCOPE}assets/vendor/pdfjs/cmaps/UniJIS-UCS2-H.js`), 'runtime');
   // Not handled: other methods, other files, other apps and sites.
   assert.equal(r(`${SCOPE}assets/js/app.js`, 'POST'), null);
-  assert.equal(r(`${SCOPE}docs/images/start-light.png`), null);
+  assert.equal(r(`${SCOPE}media/hero-light.png`), null);
   assert.equal(r(`${SCOPE}tests/fixtures/documents/old.doc`), null);
   assert.equal(r(`${SCOPE}sw.js`), null);
   assert.equal(r('https://xitas.github.io/other-app/index.html'), null);

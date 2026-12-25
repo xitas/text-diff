@@ -1,5 +1,5 @@
 'use strict';
-// Makes the 1280 x 640 social preview image (docs/images/social-preview.png,
+// Makes the 1280 x 640 social preview image (media/social-preview.png,
 // uploaded in the repository's settings on GitHub): the mark, the name, one
 // line on what it does, and a small redline, in the app's own colors.
 // Drawn by Playwright's own Chromium.
@@ -11,7 +11,7 @@ const path = require('node:path');
 const { chromium } = require('@playwright/test');
 
 const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'docs', 'images', 'social-preview.png');
+const OUT = path.join(ROOT, 'media', 'social-preview.png');
 
 // The mark from the source SVG, as the header shows it in the dark theme.
 function mark() {
