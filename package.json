@@ -7,10 +7,11 @@
   "scripts": {
     "test": "node --test \"tests/unit/**/*.test.js\"",
     "test:slow": "node --test --test-timeout=120000 \"tests/slow/**/*.test.js\"",
-    "test:browser": "playwright test",
+    "test:browser": "playwright test --project=chromium && playwright test --project=firefox",
     "test:browser:chromium": "playwright test --project=chromium",
     "test:browser:firefox": "playwright test --project=firefox",
     "test:browser:webkit": "playwright test --project=webkit",
+    "test:a11y": "playwright test --project=a11y",
     "serve": "node tools/serve.js",
     "screenshots": "node tools/screenshots.js",
     "perf": "node tools/perf.js"

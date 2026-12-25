@@ -8,7 +8,7 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { openMenu } = require('./helpers.js');
 
-test.skip(({ browserName }) => browserName !== 'chromium', 'The audit runs in Chromium');
+// Run with npm run test:a11y (the a11y project, Chromium).
 test.use({ bypassCSP: true });
 
 const AXE = require.resolve('axe-core/axe.min.js');

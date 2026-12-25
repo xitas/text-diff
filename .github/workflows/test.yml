@@ -73,6 +73,10 @@ jobs:
       # WebKit (Safari's engine) runs a small smoke suite.
       - run: npm run test:browser:${{ matrix.browser }}
         timeout-minutes: 4
+      # The accessibility audit (axe), with the Chromium job.
+      - if: matrix.browser == 'chromium'
+        run: npm run test:a11y
+        timeout-minutes: 2
       - name: Upload trace and screenshot
         if: failure()
         uses: actions/upload-artifact@v7

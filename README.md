@@ -121,6 +121,7 @@ npm run serve                   # http://127.0.0.1:8173/text-diff/
 npm test                        # unit tests
 npm run test:slow               # large generated tests and fuzzing
 npm run test:browser            # Chromium and Firefox
+npm run test:a11y               # the accessibility audit (axe, Chromium)
 npm run test:browser:chromium   # one browser (also test:browser:firefox, and
                                 # test:browser:webkit: a small Safari smoke suite)
 npm run perf                    # time to first result and scrolling

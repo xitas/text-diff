@@ -22,10 +22,12 @@ module.exports = defineConfig({
   },
   projects: [
     // The full suite in Chromium and Firefox; WebKit (Safari's engine) runs
-    // a small smoke suite of its own, and only that.
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /smoke\.spec\.js/ },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: /smoke\.spec\.js/ },
+    // a small smoke suite of its own; the accessibility audit (axe) runs on
+    // its own in Chromium (npm run test:a11y).
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /(smoke|a11y)\.spec\.js/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: /(smoke|a11y)\.spec\.js/ },
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /smoke\.spec\.js/ },
+    { name: 'a11y', use: { ...devices['Desktop Chrome'] }, testMatch: /a11y\.spec\.js/ },
   ],
   webServer: {
     command: `node tools/serve.js ${PORT}`,
