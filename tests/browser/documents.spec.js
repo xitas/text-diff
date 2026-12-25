@@ -18,7 +18,7 @@ for (const [mode, setup] of [['worker', null], ['page', () => { delete window.Wo
   test(`two Word files: cards, Compare and the extracted text (${mode})`, async ({ page }) => {
     if (setup) await page.addInitScript(setup);
     await page.goto('./');
-    await expect.poll(() => page.evaluate(() => App.runner())).toBe(mode === 'worker' ? 'worker' : 'page');
+    await expect.poll(() => page.evaluate(() => App.runner())).toBe(mode === 'worker' ? 'blob-worker' : 'page');
     await open(page, 'a', 'contract-v1.docx');
     await open(page, 'b', 'contract-v2.docx');
     const card = page.locator('#doc-a');
@@ -62,10 +62,10 @@ test('a refused file keeps the box as it was, and says why', async ({ page }) =>
   }
 });
 
-test('from file:// a document is read by the worker that starts there (Blob in Chromium)', async ({ page, browserName }) => {
+test('from file:// a document is read by the Blob worker', async ({ page }) => {
   const seen = watch(page);
   await page.goto(FILE_URL);
-  await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe('blob-worker');
   await open(page, 'a', 'features.odt');
   await expect(page.locator('#doc-a .doc-card-title')).toHaveText('OpenDocument text');
   await expect(page.locator('#file-note-a')).toHaveText('Tracked changes were read as if all were accepted. Comments are not compared. Headers and footers are not compared.');

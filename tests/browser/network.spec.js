@@ -41,3 +41,42 @@ test('text, a Word file, a PDF and a report: no request outside the app\u2019s o
   for (const u of requests.filter((x) => x.startsWith(baseURL))) expect(new URL(u).search).toBe('');
   expect(requests.length).toBeGreaterThan(10);
 });
+
+test('workers: the Blob worker is used, and the page\u2019s policy stops its requests', async ({ page, context, baseURL }) => {
+  const requests = [];
+  context.on('request', (r) => requests.push(r.url()));
+  await page.goto('./');
+  // Comparing and PDF reading both use a Blob worker, which inherits the
+  // page's policy (connect-src 'none').
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe('blob-worker');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open file for the original text' }).click();
+  await (await chooser).setFiles({ name: 'terms.pdf', mimeType: 'application/pdf', buffer: B.pdf([{ lines: [{ x: 72, y: 700, text: 'Payment terms.' }] }]) });
+  await expect(page.locator('#doc-a')).toBeVisible();
+  expect(await page.evaluate(() => App.pdfReader())).toBe('blob-worker');
+  // A Blob worker made the same way tries to reach the server: blocked.
+  const probe = `${baseURL}index.html?probe=blocked`;
+  const outcome = await page.evaluate((url) => new Promise((resolve) => {
+    const src = `
+      const report = [];
+      self.addEventListener('securitypolicyviolation', (e) => report.push('csp:' + e.effectiveDirective));
+      fetch(${JSON.stringify(url)}).then(() => report.push('fetch:allowed'), () => report.push('fetch:blocked'))
+        .then(() => new Promise((r) => setTimeout(r, 0)))
+        .then(() => self.postMessage(report));`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    w.onmessage = (e) => { resolve(e.data); w.terminate(); };
+  }), probe);
+  expect(outcome).toContain('fetch:blocked');
+  expect(outcome).toContain('csp:connect-src');
+  expect(requests).not.toContain(probe);
+});
+
+test('when Blob workers can\u2019t start, the file worker takes over, locked away from the network', async ({ page }) => {
+  await page.addInitScript(() => { URL.createObjectURL = () => { throw new Error('no blobs here'); }; });
+  await page.goto('./');
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe('worker');
+  await page.locator('#text-a').fill('one\ntwo\n');
+  await page.locator('#text-b').fill('one\nthree\n');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
+});

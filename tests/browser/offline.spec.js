@@ -45,7 +45,7 @@ test('offline: the app, a comparison and a Word file; PDFs once saved for offlin
   await context.setOffline(false);
   await open(page, 'b', pdf);
   await expect(page.locator('#doc-b .doc-card-title')).toHaveText('PDF document');
-  expect(await page.evaluate(() => App.pdfReader())).toBe('worker');
+  expect(await page.evaluate(() => App.pdfReader())).toBe('blob-worker');
   // Save PDF reading for offline use, from the menu.
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await openMenu(page);

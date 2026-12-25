@@ -164,6 +164,34 @@ test('the Blob worker source, built from the loaded modules, serves the same res
   check(a, b, result.result);
   assert.deepEqual(JSON.parse(JSON.stringify(result.result.stats)), Diff.compare(a, b).stats);
   // It fetches nothing and loads no scripts: no importScripts in it.
-  assert.ok(!/importScripts|fetch\(|XMLHttpRequest/.test(src));
+  // (Their names appear only in the list lockNetwork takes away.)
+  assert.ok(!/importScripts\s*\(|\bfetch\s*\(|new XMLHttpRequest/.test(src));
   await extractIn(sandbox, posted);
+});
+
+test('lockNetwork takes every network and storage route away from a worker, for good', () => {
+  // A worker-like scope: some routes on the scope, some on its prototype.
+  const proto = { fetch() {}, importScripts() {}, caches: {}, indexedDB: {} };
+  const scope = Object.create(proto);
+  Object.assign(scope, { XMLHttpRequest: function X() {}, WebSocket: function W() {}, EventSource: function E() {}, Worker: function V() {}, postMessage() {} });
+  assert.deepEqual(Jobs.lockNetwork(scope), []);
+  for (const name of Jobs.NETWORK) {
+    assert.equal(scope[name], undefined, name);
+    assert.ok(!Object.prototype.hasOwnProperty.call(proto, name), `${name} gone from the prototype too`);
+    assert.throws(() => { 'use strict'; scope[name] = () => {}; }, TypeError, `${name} can't be put back`);
+  }
+  assert.equal(typeof scope.postMessage, 'function', 'messages still work');
+  assert.deepEqual(Jobs.NETWORK, ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'WebTransport', 'importScripts', 'Worker', 'SharedWorker', 'caches', 'indexedDB']);
+});
+
+test('both worker files lock themselves before taking work', () => {
+  const dir = path.join(__dirname, '..', '..', 'assets', 'js');
+  for (const file of ['diff-worker.js', 'pdf-worker.js']) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    const lock = src.indexOf('Jobs.lockNetwork(self);');
+    assert.ok(lock > src.indexOf('importScripts('), `${file}: after loading its scripts`);
+    assert.ok(lock < Math.max(src.indexOf('Jobs.serve('), src.indexOf('PdfText.serve(')), `${file}: before taking work`);
+  }
+  // A Blob worker keeps the page's policy, and locks itself as well.
+  assert.match(Jobs.workerSource({ DiffText: { factory() {} }, DiffCore: { factory() {} }, DiffInline: { factory() {} }, DiffMoves: { factory() {} }, Diff: { factory() {} }, Jobs: { factory() {} }, Xml: { factory() {} }, Zip: { factory() {} }, Docs: { factory() {} } }), /Jobs\.lockNetwork\(self\);\nvar onMessage = Jobs\.serve/);
 });

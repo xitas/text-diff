@@ -3,15 +3,16 @@
  * worker can start. Page side only; the jobs themselves are in jobs.js.
  *
  * Which runner, in order:
- * 1. a worker loaded from assets/js/diff-worker.js: over http(s), as on
- *    GitHub Pages, and in Firefox from file://;
- * 2. a worker built from a Blob URL out of the engine already loaded on
- *    the page (the policy allows worker-src blob:), where the file worker
- *    can't start: Chromium from file://. It keeps the page's policy, so it
- *    can't make network requests either;
+ * 1. a worker built from a Blob URL out of the engine already loaded on
+ *    the page (the policy allows worker-src blob:). It inherits the page's
+ *    policy, connect-src 'none' included, so it can never reach the
+ *    network;
+ * 2. a worker loaded from assets/js/diff-worker.js, if a Blob worker can't
+ *    start. Such a worker follows its own response's policy (GitHub Pages
+ *    sends none), so it takes away its own network access first;
  * 3. the page itself, in slices, if neither starts.
- * Word and OpenDocument files are read the same way (extract), in the
- * worker when there is one.
+ * Word and OpenDocument files are read the same way (extract), and PDFs
+ * in a worker of their own, in the same order.
  * Exposes one global: Runner. */
 var Runner = (function (win) {
   'use strict';
@@ -62,7 +63,7 @@ var Runner = (function (win) {
       return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
     }
 
-    var KINDS = ['worker', 'blob-worker'];
+    var KINDS = ['blob-worker', 'worker'];
 
     // Starts the first kind of worker, from KINDS[from] on, that starts;
     // the page when none does.
@@ -200,7 +201,7 @@ var Runner = (function (win) {
   var PDFJS = 'assets/vendor/pdfjs/pdfjs.js';
   var CMAPS = 'assets/vendor/pdfjs/cmaps/';
   var PDF_WORKER = 'assets/js/pdf-worker.js';
-  var PDF_KINDS = ['worker', 'blob-worker', 'page'];
+  var PDF_KINDS = ['blob-worker', 'worker', 'page'];
   var pdfKind = 0; // the first kind worth trying (past ones the browser refuses outright)
   var scripts = {};
 
@@ -239,14 +240,17 @@ var Runner = (function (win) {
         "'use strict';",
         'var PdfjsFactory = ' + win.PdfjsFactory.toString() + ';',
         'var PdfText = (' + win.PdfText.factory + ')();',
+        'var Jobs = (' + win.Jobs.factory + ')();',
+        'Jobs.lockNetwork(self);',
         'PdfText.serve(self, PdfjsFactory);'
       ].join('\n');
       return win.URL.createObjectURL(new win.Blob([src], { type: 'text/javascript' }));
     });
   }
 
-  // Reads a PDF: in a worker of its own (the file worker, else a Blob
-  // worker built from the scripts loaded here), else on the page.
+  // Reads a PDF: in a worker of its own (a Blob worker built from the
+  // scripts loaded here, which keeps the page's policy; else the file
+  // worker, which locks itself away from the network), else on the page.
   // onProgress(done, total) after each page. Returns { promise, cancel,
   // mode() }; the promise rejects with refused: true or cancelled: true.
   function readPdf(bytes, onProgress) {

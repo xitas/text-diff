@@ -21,7 +21,7 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
     test.beforeEach(async ({ page }) => {
       if (setup) await page.addInitScript(setup);
       await page.goto('./');
-      await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'worker' : 'page');
+      await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'blob-worker' : 'page');
     });
 
     test('a slow comparison shows progress, keeps the page responsive and finishes', async ({ page }) => {
@@ -70,7 +70,7 @@ for (const [name, setup] of [['worker', null], ['page fallback', () => { delete 
       await load(page, 'x\ny\n', 'x\nz\n');
       await compareNow(page);
       await expect(page.locator('#summary')).toHaveText('1 added \u00b7 1 removed');
-      await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'worker' : 'page');
+      await expect.poll(() => page.evaluate(() => App.runner())).toBe(name === 'worker' ? 'blob-worker' : 'page');
     });
 
     test('a newer comparison wins over an older one still running', async ({ page }) => {
@@ -103,14 +103,14 @@ test('small texts are compared at once, without the worker', async ({ page }) =>
   expect(before).toBe('1 added \u00b7 1 removed');
 });
 
-test('from file://, a worker runs: the file worker, or in Chromium a Blob worker', async ({ page, browserName }) => {
+test('from file://, a Blob worker runs, as when served', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(FILE_URL);
   // Chromium refuses worker scripts from file://, so it builds the worker
   // from a Blob URL instead; Firefox loads the worker script. Neither falls
   // back to the page.
-  await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe('blob-worker');
   const big = B.code10k();
   await load(page, big.a, big.b);
   await compareNow(page);

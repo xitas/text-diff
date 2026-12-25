@@ -35,7 +35,7 @@ for (const [mode, setup] of [['worker', null], ['page', () => { delete window.Wo
     await expect(page.locator('#doc-b .doc-card-title')).toHaveText('PDF document');
     await expect(page.locator('#doc-b .doc-card-size')).toHaveText(/^2 pages \u00b7 4 paragraphs/);
     await expect(page.locator('#file-note-b')).toHaveText('Page numbers are the PDF\u2019s own pages. Repeated page headers, footers and page numbers are left out.');
-    expect(await page.evaluate(() => App.pdfReader())).toBe(mode);
+    expect(await page.evaluate(() => App.pdfReader())).toBe(mode === 'worker' ? 'blob-worker' : 'page');
     await page.getByRole('button', { name: 'Compare', exact: true }).click();
     await expect(page.locator('#doc-pages')).toHaveText('Changes on 1 of 2 pages');
     await expect(page.locator('.change-item .change-loc')).toHaveText(['p.1']);
@@ -81,12 +81,12 @@ test('refused PDFs keep the box: password, scanned pages', async ({ page }) => {
   }
 });
 
-test('from file://: Japanese text, its character maps loaded only then, no outside requests', async ({ page, browserName }) => {
+test('from file://: Japanese text, its character maps loaded only then, no outside requests', async ({ page }) => {
   const seen = watch(page);
   await page.goto(FILE_URL);
   await open(page, 'a', pdfFile('japanese.pdf', B.pdf([{ lines: [{ x: 72, y: 700, size: 12, text: '\u65e5\u672c\u8a9e\u306e\u5951\u7d04\u66f8', cjk: true }] }])));
   await expect(page.locator('#doc-a .doc-card-title')).toHaveText('PDF document');
-  expect(await page.evaluate(() => App.pdfReader())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
+  expect(await page.evaluate(() => App.pdfReader())).toBe('blob-worker');
   // The maps came in as small scripts, one per map.
   const maps = await page.evaluate(() => [...document.scripts].map((s) => s.getAttribute('src') || '').filter((s) => s.includes('/cmaps/')));
   expect(maps.length).toBeGreaterThanOrEqual(1);
