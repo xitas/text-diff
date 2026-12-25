@@ -12,6 +12,7 @@ A careful final pass: no new features.
 - Longer fuzz runs for every reader of untrusted input (ZIP, XML, Word, OpenDocument, PDF, share links), and a test that no request ever leaves the page.
 - The invisible-differences notes say "the original" and "the changed text", like the rest of the page; dead code removed.
 - The app shows its version in the list of keyboard shortcuts.
+- Fixed: the change map right after Compare at fractional zoom or display scaling.
 
 ## 0.7.0 — 2026-12-25
 
