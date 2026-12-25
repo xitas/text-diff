@@ -1,0 +1,93 @@
+{
+  "id": "./",
+  "name": "Text Diff",
+  "short_name": "Text Diff",
+  "description": "Compare two texts or documents and see what was added, removed, changed and moved. Everything stays on your device.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1c1c",
+  "theme_color": "#1c1c1c",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/plain": [
+          ".txt",
+          ".text",
+          ".md",
+          ".markdown",
+          ".log",
+          ".csv",
+          ".tsv",
+          ".json",
+          ".xml",
+          ".yml",
+          ".yaml",
+          ".toml",
+          ".ini",
+          ".cfg",
+          ".conf",
+          ".env",
+          ".html",
+          ".htm",
+          ".css",
+          ".js",
+          ".mjs",
+          ".ts",
+          ".jsx",
+          ".tsx",
+          ".py",
+          ".rb",
+          ".php",
+          ".java",
+          ".kt",
+          ".c",
+          ".h",
+          ".cpp",
+          ".hpp",
+          ".cs",
+          ".go",
+          ".rs",
+          ".swift",
+          ".sh",
+          ".ps1",
+          ".bat",
+          ".sql",
+          ".diff",
+          ".patch"
+        ],
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+          ".docx"
+        ],
+        "application/vnd.oasis.opendocument.text": [
+          ".odt"
+        ]
+      }
+    }
+  ]
+}

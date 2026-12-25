@@ -1178,7 +1178,7 @@ var App = (function (win) {
       // Messages that already say what to do end there.
       say(name + ' ' + why + (/ again$/.test(why) ? '.' : ', so it was not opened.'));
     };
-    if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return; }
+    if (file.size > win.TextFiles.MAX_BYTES) { refuse('is larger than 200 MB'); return Promise.resolve(false); }
     say('Opening ' + name + '\u2026');
     var read = file.arrayBuffer ? file.arrayBuffer() : new Promise(function (resolve, reject) {
       var r = new win.FileReader();
@@ -1186,21 +1186,24 @@ var App = (function (win) {
       r.onerror = function () { reject(r.error); };
       r.readAsArrayBuffer(file);
     });
-    read.then(function (buffer) {
-      if (ticket !== opening[side]) return;
+    // Resolves true once the side holds the file, false if it was refused.
+    return read.then(function (buffer) {
+      if (ticket !== opening[side]) return false;
       var bytes = new Uint8Array(buffer);
-      if (win.PdfText.isPdf(bytes)) { openPdf(side, name, file.size, bytes, ticket, refuse); return; }
-      if (win.Docs.kind(bytes)) { openDocument(side, name, file.size, bytes, ticket, refuse); return; }
+      if (win.PdfText.isPdf(bytes)) return openPdf(side, name, file.size, bytes, ticket, refuse);
+      if (win.Docs.kind(bytes)) return openDocument(side, name, file.size, bytes, ticket, refuse);
       var out = win.TextFiles.decode(bytes);
-      if (!out.ok) { refuse(out.message); return; }
+      if (!out.ok) { refuse(out.message); return false; }
       files[side] = { name: name, size: file.size, bytes: new Uint8Array(buffer), encoding: out.encoding, bom: out.bom, note: out.note, edited: false };
       setText(side, out.text);
       showFileInfo(side);
       say('');
       if (result || canAuto()) compare();
       else onType();
+      return true;
     }, function () {
       refuse('could not be read');
+      return false;
     });
   }
 
@@ -1224,7 +1227,7 @@ var App = (function (win) {
     });
     job.name = name;
     pdfReads[side] = job;
-    job.promise.then(function (d) {
+    return job.promise.then(function (d) {
       lastPdfMode = job.mode();
       if (pdfReads[side] === job) { pdfReads[side] = null; box.hidden = true; }
       if (ticket !== opening[side]) return;
@@ -1233,10 +1236,12 @@ var App = (function (win) {
       showFileInfo(side);
       if (result || canAuto()) compare();
       else onType();
+      return true;
     }, function (e) {
       if (pdfReads[side] === job) { pdfReads[side] = null; box.hidden = true; }
-      if (e.cancelled) { if (ticket === opening[side]) say('Reading ' + name + ' was cancelled.'); return; }
+      if (e.cancelled) { if (ticket === opening[side]) say('Reading ' + name + ' was cancelled.'); return false; }
       refuse(e.message);
+      return false;
     });
   }
 
@@ -1244,18 +1249,67 @@ var App = (function (win) {
   // A refused file leaves the side as it was.
   function openDocument(side, name, size, bytes, ticket, refuse) {
     say('Reading ' + name + '\u2026');
-    runner.extract(bytes).then(function (d) {
-      if (ticket !== opening[side]) return;
+    return runner.extract(bytes).then(function (d) {
+      if (ticket !== opening[side]) return false;
       files[side] = { name: name, size: size, doc: true, label: d.label, note: d.notes.join(' '), edited: false };
       setDoc(side, d);
       showFileInfo(side);
       say('');
       if (result || canAuto()) compare();
       else onType();
+      return true;
     }, function (e) {
       refuse(e.message);
+      return false;
     });
   }
+
+  // ---------- The installed app ----------
+
+  // Files opened with the installed app (file handlers, Chromium desktop):
+  // the first goes to Original, the second to Changed, then they compare.
+  function openLaunched(list) {
+    var picked = list.slice(0, 2);
+    if (!picked.length) return Promise.resolve();
+    if (merging) leaveMerge();
+    clearAll();
+    return Promise.all(picked.map(function (f, i) { return openFile(i ? 'b' : 'a', f); })).then(function (ok) {
+      if (ok.every(Boolean)) compareAndShow();
+    });
+  }
+
+  if (win.launchQueue && typeof win.launchQueue.setConsumer === 'function') {
+    win.launchQueue.setConsumer(function (params) {
+      var handles = params && params.files ? Array.prototype.slice.call(params.files, 0, 2) : [];
+      if (!handles.length) return;
+      Promise.all(handles.map(function (h) { return h.getFile(); })).then(openLaunched, function () {
+        say('The files could not be opened.');
+      });
+    });
+  }
+
+  // Served over http(s) the page is an installable app; opened as a file
+  // it is not, and the manifest isn't even linked (it would only fail).
+  var served = /^https?:$/.test(win.location.protocol);
+  if (served) {
+    var manifest = doc.createElement('link');
+    manifest.rel = 'manifest';
+    manifest.href = 'manifest.webmanifest';
+    doc.head.appendChild(manifest);
+  }
+
+  // The browser's color around the app follows the theme picked.
+  function themeColor() {
+    var bg = win.getComputedStyle(doc.documentElement).getPropertyValue('--bg').trim();
+    if (!bg) return;
+    Array.prototype.forEach.call(doc.querySelectorAll('meta[name="theme-color"]'), function (m) {
+      // System: each meta's own theme (by its media query); else the one picked.
+      var system = doc.documentElement.getAttribute('data-theme-pref') === 'system';
+      m.setAttribute('content', system ? m.getAttribute('data-bg') : bg);
+    });
+  }
+  new win.MutationObserver(themeColor).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-pref'] });
+  themeColor();
 
   // ---------- Navigation ----------
 
