@@ -2,10 +2,6 @@
 
 All notable changes to Text Diff. Versions follow [semantic versioning](https://semver.org/).
 
-## 1.0.1 — 2026-12-25
-
-- Fixed: the change map right after Compare at fractional zoom or display scaling.
-
 ## 1.0.0 — 2026-12-25
 
 A careful final pass: no new features.
