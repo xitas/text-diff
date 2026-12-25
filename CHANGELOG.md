@@ -2,10 +2,6 @@
 
 All notable changes to Text Diff. Versions follow [semantic versioning](https://semver.org/).
 
-## 1.0.1 — 2026-12-25
-
-- Fixed: the change map right after Compare at fractional zoom or display scaling.
-
 ## 1.0.0 — 2026-12-25
 
 A careful final pass: no new features.
@@ -14,8 +10,10 @@ A careful final pass: no new features.
 - Accessibility audit with axe on every screen, view, dialog and layout, in both themes: no serious or critical problems. Fixed: merge choices are now proper table cells; "View extracted text" and the list of changes are named by their visible text; focus lands on the merge count when merging starts and returns to the menu button after the shortcuts list.
 - Starts about four times sooner on slow connections: every script is fetched at once (about 1.4 s to be usable on a throttled "Slow 4G" connection, from 5.5 s).
 - Longer fuzz runs for every reader of untrusted input (ZIP, XML, Word, OpenDocument, PDF, share links), and a test that no request ever leaves the page.
+- Security: workers keep the page's no-network policy and lock themselves away from the network; the page won't run inside another site's frame; the Content-Security-Policy is narrower (no data: images, no font-src).
 - The invisible-differences notes say "the original" and "the changed text", like the rest of the page; dead code removed.
 - The app shows its version in the list of keyboard shortcuts.
+- Fixed: the change map right after Compare at fractional zoom or display scaling.
 
 ## 0.7.0 — 2026-12-25
 
