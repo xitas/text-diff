@@ -27,12 +27,13 @@ test('package.json is private, licensed and has test-only dev dependencies', () 
   assert.equal(pkg.private, true);
   assert.equal(pkg.license, 'PolyForm-Noncommercial-1.0.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
-  // Playwright for the browser tests, jsdiff as an independent check of the
-  // engine, and pdfjs-dist as the source of the vendored pdf.js (checked by
-  // the vendor test and npm audit; the page never loads it from here).
-  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'diff', 'pdfjs-dist']);
+  // Playwright for the browser tests, axe-core for the accessibility test,
+  // jsdiff as an independent check of the engine, and pdfjs-dist as the
+  // source of the vendored pdf.js (checked by the vendor test and npm audit;
+  // the page never loads it from here).
+  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@playwright/test', 'axe-core', 'diff', 'pdfjs-dist']);
   for (const v of Object.values(pkg.devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/, 'pinned exactly');
-  for (const s of ['test', 'test:slow', 'test:browser', 'test:browser:chromium', 'test:browser:firefox']) assert.ok(pkg.scripts[s], s);
+  for (const s of ['test', 'test:slow', 'test:browser', 'test:browser:chromium', 'test:browser:firefox', 'test:browser:webkit', 'test:a11y']) assert.ok(pkg.scripts[s], s);
 });
 
 test('README explains the license and contributing in plain words', () => {
@@ -78,4 +79,12 @@ test('no file uses the banned "open" + "source" wording', () => {
   assert.ok(files.length > 3);
   const bad = files.filter((f) => /open[\s_-]*source/i.test(fs.readFileSync(f, 'utf8')));
   assert.deepEqual(bad.map((f) => path.relative(ROOT, f)), []);
+});
+
+test('the version is 1.0.0 or later, the same in package.json, the page and the changelog', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(Number(pkg.version.split('.')[0]) >= 1);
+  assert.match(read('index.html'), new RegExp(`<p class="note app-version" id="app-version">Text Diff ${pkg.version.replace(/\./g, '\\.')}</p>`));
+  assert.match(read('CHANGELOG.md'), new RegExp(`^## ${pkg.version.replace(/\./g, '\\.')} \u2014 \\d{4}-\\d{2}-\\d{2}$`, 'm'));
 });

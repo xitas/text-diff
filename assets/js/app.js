@@ -6,6 +6,27 @@ var App = (function (win) {
 
   var doc = win.document;
   var $ = function (id) { return doc.getElementById(id); };
+
+  // Inside another page (a frame), the app doesn't start: someone could
+  // overlay it to trick clicks. GitHub Pages can't send frame-ancestors,
+  // and a <meta> policy can't set it, so the page checks for itself.
+  var framed;
+  try { framed = win.top !== win.self; } catch (e) { framed = true; }
+  if (framed) {
+    var box = doc.createElement('main');
+    box.className = 'framed';
+    var p = doc.createElement('p');
+    p.textContent = 'Text Diff can\u2019t run inside another page.';
+    var a = doc.createElement('a');
+    a.textContent = 'Open Text Diff in its own tab';
+    a.href = /^https?:$/.test(win.location.protocol) ? win.location.href.replace(/#.*$/, '') : win.Share.PUBLIC_URL;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    box.appendChild(p);
+    box.appendChild(a);
+    doc.body.replaceChildren(box);
+    return { framed: true };
+  }
   var theme = win.Theme.init(win);
 
   // Above this many characters in both boxes together, only the Compare
@@ -824,7 +845,10 @@ var App = (function (win) {
       b.className = 'change-item';
       b.setAttribute('data-change', String(it.index));
       if (it.index === current) b.setAttribute('aria-current', 'true');
-      b.setAttribute('aria-label', 'Change ' + (it.index + 1) + ', ' + it.kind + ', ' + it.location + ': ' + it.label);
+      // Its name is its text: a hidden "Change 2, changed:" then what shows.
+      var said = doc.createElement('span');
+      said.className = 'sr-only';
+      said.textContent = 'Change ' + (it.index + 1) + ', ' + it.kind + ': ';
       var sign = doc.createElement('span');
       sign.className = 'change-sign ' + it.kind;
       sign.textContent = SIGN[it.kind] || '';
@@ -840,6 +864,7 @@ var App = (function (win) {
       label.className = 'change-label';
       label.setAttribute('dir', 'auto');
       label.textContent = it.label;
+      b.appendChild(said);
       b.appendChild(sign);
       b.appendChild(loc);
       b.appendChild(label);
@@ -991,7 +1016,8 @@ var App = (function (win) {
         action.className = 'link chip-action';
         action.textContent = 'View extracted text';
         action.setAttribute('data-doc-view', side);
-        action.setAttribute('aria-label', 'View the extracted text of the ' + (side === 'a' ? 'original' : 'changed') + ' document');
+        // The visible words first in the name (what voice control users say).
+        action.setAttribute('aria-label', 'View extracted text of the ' + (side === 'a' ? 'original' : 'changed') + ' document');
         action.addEventListener('click', function () { viewExtracted(side); });
         label.parentNode.insertBefore(action, label.nextSibling);
       } else if (!d && action) {
@@ -1771,7 +1797,11 @@ var App = (function (win) {
   }
 
   var shortcutsDialog = $('shortcuts-dialog');
+  var shortcutsFrom = null; // where focus goes back to
   function showShortcuts() {
+    var from = doc.activeElement;
+    // Opened from the menu, which closes: back to the menu's button.
+    shortcutsFrom = from && moreMenu.contains(from) ? moreButton : from;
     setMenu(false);
     if (shortcutsDialog.open) return;
     if (shortcutsDialog.showModal) shortcutsDialog.showModal(); else shortcutsDialog.setAttribute('open', '');
@@ -1779,6 +1809,10 @@ var App = (function (win) {
   }
   $('menu-shortcuts').addEventListener('click', showShortcuts);
   $('shortcuts-close').addEventListener('click', function () { shortcutsDialog.close(); });
+  shortcutsDialog.addEventListener('close', function () {
+    if (shortcutsFrom && doc.contains(shortcutsFrom) && shortcutsFrom.offsetParent !== null) shortcutsFrom.focus();
+    else moreButton.focus();
+  });
 
   var VIEWS = ['split', 'inline', 'changes', 'redline'];
 

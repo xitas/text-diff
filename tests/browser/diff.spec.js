@@ -57,23 +57,25 @@ test('three views of the same result, with the summary', async ({ page }) => {
 
 // Context lines change the layout, whatever the window size: the folds
 // shrink by the expected amount, and a line 7 lines from a change shows
-// with 10 lines of context but not with 3.
-for (const [name, height] of [['short', 500], ['tall', 1400]]) {
-  test(`context lines fold unchanged runs, in a ${name} window`, async ({ page }) => {
+// with 10 lines of context but not with 3. One page, resized from short to
+// tall, rather than a page load for each size.
+test('context lines fold unchanged runs, in a short and a tall window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto('./');
+  await compareSample(page);
+  await pickView(page, 'changes');
+  // The second change follows "unchanged line number 15"; number 9 is the
+  // 7th unchanged line before it.
+  const SEVENTH = 'unchanged line number 9';
+  const has = async (text) => (await layoutModel(page)).some((r) => r.text === text);
+  const expected = { 0: [1, 15, 15], 3: [9, 9], 5: [5, 5], 10: [] };
+  await openMenu(page);
+  for (const [height, steps] of [[500, ['3', '0', '5', '10', '3']], [1400, ['0', '5', '3']]]) {
     await page.setViewportSize({ width: 1280, height });
-    await page.goto('./');
-    await compareSample(page);
-    await pickView(page, 'changes');
-    // The second change follows "unchanged line number 15"; number 9 is the
-    // 7th unchanged line before it.
-    const SEVENTH = 'unchanged line number 9';
-    const has = async (text) => (await layoutModel(page)).some((r) => r.text === text);
-    const expected = { 0: [1, 15, 15], 3: [9, 9], 5: [5, 5], 10: [] };
-    await openMenu(page);
-    for (const n of ['3', '0', '5', '10', '3']) {
+    for (const n of steps) {
       await page.locator('#context').selectOption(n);
       await expect.poll(() => foldCounts(page)).toEqual(expected[n]);
-      expect(await has(SEVENTH), `${SEVENTH} with ${n} context lines`).toBe(n === '10');
+      expect(await has(SEVENTH), `${SEVENTH} with ${n} context lines, ${height} px`).toBe(n === '10');
       if (expected[n].length) await expect((await showFold(page, 0)).locator('.fold-label')).toHaveText(new RegExp(`^\u22ef ${expected[n][0]} unchanged lines?$`));
     }
     await page.locator('#context').selectOption('10');
@@ -85,8 +87,8 @@ for (const [name, height] of [['short', 500], ['tall', 1400]]) {
     const list = await page.locator('#diff').boundingBox();
     expect(r.y).toBeGreaterThanOrEqual(list.y);
     expect(r.y + r.height).toBeLessThanOrEqual(list.y + list.height + 1);
-  });
-}
+  }
+});
 
 test('detail levels: whole lines, words or characters', async ({ page }) => {
   await page.goto('./');
@@ -297,9 +299,23 @@ test('comparing while typing after Compare, the size limit, swap and clear', asy
 });
 
 test('the approximate note', async ({ page }) => {
+  // A tiny work budget, set on the comparison's options (in the worker and
+  // on the page alike), runs out on small, very different texts at once:
+  // the same fallback as for huge texts, whatever the machine's speed.
+  await page.addInitScript(() => {
+    let real;
+    Object.defineProperty(window, 'Settings', {
+      configurable: true,
+      get: () => real,
+      set: (v) => {
+        const options = v.diffOptions;
+        v.diffOptions = (s) => Object.assign(options(s), { workBudget: 500 });
+        real = v;
+      },
+    });
+  });
   await page.goto('./');
-  // Very different texts that share trivial lines exhaust the budget.
-  const make = (tag) => Array.from({ length: 10000 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
+  const make = (tag) => Array.from({ length: 200 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
   await page.evaluate(([a, b]) => {
     App.setText('a', a);
     App.setText('b', b);
@@ -307,4 +323,5 @@ test('the approximate note', async ({ page }) => {
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('#approx-note')).toHaveText('This comparison is approximate because the texts are very different.');
   await expect(page.locator('#approx-note')).toBeVisible();
+  await expect(page.locator('#compared-in')).toContainText('approximate');
 });

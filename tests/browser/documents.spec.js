@@ -18,7 +18,7 @@ for (const [mode, setup] of [['worker', null], ['page', () => { delete window.Wo
   test(`two Word files: cards, Compare and the extracted text (${mode})`, async ({ page }) => {
     if (setup) await page.addInitScript(setup);
     await page.goto('./');
-    await expect.poll(() => page.evaluate(() => App.runner())).toBe(mode === 'worker' ? 'worker' : 'page');
+    await expect.poll(() => page.evaluate(() => App.runner())).toBe(mode === 'worker' ? 'blob-worker' : 'page');
     await open(page, 'a', 'contract-v1.docx');
     await open(page, 'b', 'contract-v2.docx');
     const card = page.locator('#doc-a');
@@ -62,10 +62,10 @@ test('a refused file keeps the box as it was, and says why', async ({ page }) =>
   }
 });
 
-test('from file:// a document is read by the worker that starts there (Blob in Chromium)', async ({ page, browserName }) => {
+test('from file:// a document is read by the Blob worker', async ({ page }) => {
   const seen = watch(page);
   await page.goto(FILE_URL);
-  await expect.poll(() => page.evaluate(() => App.runner())).toBe(browserName === 'chromium' ? 'blob-worker' : 'worker');
+  await expect.poll(() => page.evaluate(() => App.runner())).toBe('blob-worker');
   await open(page, 'a', 'features.odt');
   await expect(page.locator('#doc-a .doc-card-title')).toHaveText('OpenDocument text');
   await expect(page.locator('#file-note-a')).toHaveText('Tracked changes were read as if all were accepted. Comments are not compared. Headers and footers are not compared.');
@@ -94,7 +94,7 @@ test('Document layout: Redline, the sidebar, kinds, and clicking a change', asyn
   const items = side.locator('.change-item');
   await expect(items).toHaveCount(4);
   await expect(items.locator('.change-loc')).toHaveText(['p.1', 'p.1', 'p.1', 'p.2']);
-  await expect(items.nth(1)).toHaveAttribute('aria-label', 'Change 2, changed, Page 1: The Client shall pay each invoice\u2026');
+  await expect(items.nth(1)).toHaveAccessibleName(/^Change 2, changed: ?p\.1 ?The Client shall pay each invoice\u2026$/);
   // Clicking a change makes it current: an inverted item, and the outline.
   await items.nth(2).click();
   await expect(page.locator('#position')).toHaveText('3 of 4');
@@ -118,7 +118,7 @@ test('Document layout: Redline, the sidebar, kinds, and clicking a change', asyn
   // Patches are of the extracted text.
   await expect(page.locator('#patch-note')).toHaveText('The patch describes the extracted text of the documents, not the files themselves.');
   // The file bar opens the extracted text.
-  await page.locator('#chip-b').getByRole('button', { name: 'View the extracted text of the changed document' }).click();
+  await page.locator('#chip-b').getByRole('button', { name: 'View extracted text of the changed document' }).click();
   await expect(page.getByRole('dialog', { name: 'Extracted text of contract-v2.docx' })).toBeVisible();
   await page.keyboard.press('Escape');
   // Typed texts afterwards use the saved view, without a sidebar.
@@ -158,7 +158,7 @@ test('an OpenDocument file against a Word file, and "+ N more" by keyboard', asy
   await expect(more).toBeHidden();
   await expect(items).toHaveCount(12);
   await expect(items.nth(8)).toBeFocused();
-  await expect(items.nth(8)).toHaveAttribute('aria-label', 'Change 9, changed, Section 9: Clause 9 is final for this\u2026');
+  await expect(items.nth(8)).toHaveAccessibleName(/^Change 9, changed: ?Section 9 ?Clause 9 is final for this\u2026$/);
   await page.keyboard.press('Enter');
   await expect(page.locator('#position')).toHaveText('9 of 12');
 });

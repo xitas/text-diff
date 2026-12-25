@@ -5,6 +5,9 @@
 'use strict';
 importScripts('diff-text.js', 'diff-core.js', 'diff-inline.js', 'diff-moves.js', 'diff.js', 'jobs.js', 'xml.js', 'zip.js', 'docs.js');
 
+// No network or storage from here on (this file's own policy may allow it).
+Jobs.lockNetwork(self);
+
 var onMessage = Jobs.serve(self.Diff, function (m) { self.postMessage(m); }, function (fn) { setTimeout(fn, 0); }, 50, Docs);
 self.onmessage = function (e) { onMessage(e.data); };
 self.postMessage({ type: 'ready' });

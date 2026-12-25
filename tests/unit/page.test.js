@@ -39,6 +39,11 @@ test('the policy blocks all network access and plugins', () => {
     }
   }
   assert.deepEqual(p['worker-src'], ["'self'", 'blob:']);
+  // Only what the page uses: its own images, no data: URLs, no fonts
+  // (default-src 'none' covers what isn't listed).
+  assert.deepEqual(p['img-src'], ["'self'"]);
+  assert.equal(p['font-src'], undefined);
+  assert.deepEqual(Object.keys(p).sort(), ['base-uri', 'connect-src', 'default-src', 'form-action', 'frame-src', 'img-src', 'manifest-src', 'object-src', 'script-src', 'style-src', 'worker-src']);
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'policy comes before any script');
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
 });
@@ -56,6 +61,17 @@ test('scripts are plain, local and loaded in order', () => {
     'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/xml.js', 'assets/js/zip.js', 'assets/js/docs.js', 'assets/js/pdf-text.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
     'assets/js/rows.js', 'assets/js/outline.js', 'assets/js/merge.js', 'assets/js/share.js', 'assets/js/report.js',
     'assets/js/view.js', 'assets/js/editor.js', 'assets/js/runner.js', 'assets/js/sw-core.js', 'assets/js/app.js']);
+});
+
+test('every script is preloaded from the head, once, in the same order', () => {
+  // Without it, browsers fetch the scripts one after another; on a slow
+  // connection that made the app take 5 s instead of 1.5 s to start.
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  const preloads = [...html.matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(preloads, scripts);
+  // pdf.js and its character maps stay lazy: loaded only for a PDF.
+  assert.ok(!html.includes('assets/vendor/'), 'nothing from assets/vendor is loaded or preloaded by the page');
+  assert.ok(html.indexOf('rel="preload"') < html.indexOf('</head>'));
 });
 
 test('every referenced path is relative, local and exists with the exact case', () => {

@@ -550,11 +550,6 @@
     };
   }
 
-  // Plain text of a line for copying: no numbers, signs or labels.
-  function plain(e) {
-    return e ? e.text : '';
-  }
-
   return {
     layout: layout,
     counters: counters,
@@ -564,7 +559,6 @@
     label: label,
     paragraphs: paragraphs,
     paragraphLabel: paragraphLabel,
-    summary: summary,
-    plain: plain
+    summary: summary
   };
 }));

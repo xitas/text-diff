@@ -139,13 +139,37 @@
       'var DiffMoves = (' + m.DiffMoves.factory + ')(DiffText);',
       'var Diff = (' + m.Diff.factory + ')(DiffText, DiffCore, DiffInline, DiffMoves);',
       'var Jobs = (' + m.Jobs.factory + ')();',
+      'Jobs.lockNetwork(self);',
       'var onMessage = Jobs.serve(Diff, function (msg) { self.postMessage(msg); }, function (fn) { setTimeout(fn, 0); }, 50, Docs);',
       'self.onmessage = function (e) { onMessage(e.data); };',
       "self.postMessage({ type: 'ready' });"
     ].join('\n');
   }
 
+  // Everything a worker could reach the network (or storage) with.
+  var NETWORK = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'WebTransport',
+    'importScripts', 'Worker', 'SharedWorker', 'caches', 'indexedDB'];
+
+  // Takes them away from a worker before it accepts any work: a worker
+  // loaded from a file follows its own response's policy (GitHub Pages
+  // sends none), not the page's connect-src 'none'. Each is deleted
+  // wherever it lives (the scope or its prototypes) and left as undefined,
+  // fixed so it can't be put back. Returns the names still usable (none).
+  function lockNetwork(scope) {
+    NETWORK.forEach(function (name) {
+      for (var o = scope; o; o = Object.getPrototypeOf(o)) {
+        if (Object.prototype.hasOwnProperty.call(o, name)) {
+          try { delete o[name]; } catch (e) { /* fixed below */ }
+        }
+      }
+      try { Object.defineProperty(scope, name, { value: undefined, writable: false, configurable: false }); } catch (e) { /* already fixed */ }
+    });
+    return NETWORK.filter(function (name) { return scope[name] !== undefined; });
+  }
+
   return {
+    lockNetwork: lockNetwork,
+    NETWORK: NETWORK,
     workerSource: workerSource,
     request: request,
     isRequest: isRequest,

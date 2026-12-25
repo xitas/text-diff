@@ -23,6 +23,8 @@ for (const [way, url] of WAYS) {
       await page.goto(url);
       await expect(page.getByRole('button', { name: 'Compare' })).toBeVisible();
       expect(await page.evaluate(() => [typeof Settings, typeof Theme, typeof Diff, typeof App])).toEqual(['object', 'object', 'object', 'object']);
+      // The manifest (for installing) is linked only when served.
+      expect(await page.locator('link[rel="manifest"]').count()).toBe(way === 'server' ? 1 : 0);
       await page.getByRole('button', { name: 'Light theme' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       await page.getByRole('button', { name: 'Compare' }).click();

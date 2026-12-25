@@ -26,8 +26,8 @@ test('texts that look the same: the notes say exactly how they differ', async ({
   await expect(page.locator('#invisible')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Invisible differences' })).toBeVisible();
   await expect(notes(page)).toHaveText([
-    'A byte order mark (an invisible mark at the very start) is only in text B.',
-    'Line endings differ: text A uses \\r\\n (Windows) on 4 lines, text B uses \\n (Unix) on 4 lines.',
+    'A byte order mark (an invisible mark at the very start) is only in the changed text.',
+    'Line endings differ: the original uses \\r\\n (Windows) on 4 lines, the changed text uses \\n (Unix) on 4 lines.',
     'Trailing spaces differ on 1 line (line 3).',
     'Special spaces differ on 1 line (line 1): no-break space (U+00A0).',
     'Unicode normalization differs on 1 line (line 4): the same letters are stored as one character in one text and as a letter plus accent in the other.',

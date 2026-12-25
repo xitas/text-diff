@@ -1,44 +1,10 @@
 'use strict';
-// A 100,000-line file stays smooth: only rows on screen are drawn, and line
-// numbers, navigation, folds, moves, selection and copying keep working.
+// Large texts: selecting and copying across scrolled-away rows, large
+// pastes kept out of the text box, and the 2,000-line limit. (The 100,000-
+// line file's speed and scrolling are checked in test:slow, in
+// tests/slow/large-browser.test.js.)
 const { test, expect } = require('@playwright/test');
-const B = require('../helpers/bench-texts.js');
-const { timeToFirstResult, scrollSmoothness } = require('../helpers/perf-page.js');
 const { choose, compareNow, editTexts } = require('./helpers.js');
-
-test.describe.configure({ timeout: 60000 });
-
-test('a 100,000-line file: first result, smooth scrolling and working rows', async ({ page }, info) => {
-  const { a, b } = B.large100k();
-  await page.goto('./');
-  const first = await timeToFirstResult(page, a, b);
-  const scroll = await scrollSmoothness(page);
-  info.annotations.push({ type: 'perf', description: `first result ${first.toFixed(0)} ms, scroll ${JSON.stringify(scroll)}` });
-  expect(first).toBeLessThan(5000);
-  expect(scroll.live, 'only rows near the screen exist').toBeLessThan(200);
-  expect(scroll.p95, 'scrolling frame time').toBeLessThan(100);
-
-  // Line numbers are right at the very end.
-  await page.locator('#diff').evaluate((v) => { v.scrollTop = v.scrollHeight; });
-  await expect(page.locator('#diff .row').last().locator('.cell-left .num')).toHaveText(/^(99\d{3}|100\d{3})$/);
-
-  // Navigation reaches the last change and outlines it.
-  await page.locator('#diff').focus();
-  await page.keyboard.press('Alt+ArrowUp');
-  const pos = page.locator('#position');
-  await expect(pos).toHaveText(/^(\d+) of \1$/);
-  await expect(page.locator('.current-box')).toBeInViewport();
-
-  // Changes only: folds with large counts open in place.
-  await choose(page, 'view', 'changes');
-  const label = page.locator('#diff .fold-label').first();
-  await expect(label).toHaveText(/^\u22ef [\d,]+ unchanged lines$/);
-  const hidden = Number((await label.textContent()).replace(/,/g, '').match(/\d+/)[0]);
-  const fold = page.locator('#diff .fold').first();
-  expect(hidden).toBeGreaterThan(1000);
-  await fold.click();
-  await expect(page.locator('#diff .row').first()).toBeVisible();
-});
 
 test('selecting and copying gives the plain lines, even across scrolled-away rows', async ({ page, browserName }) => {
   const lines = Array.from({ length: 3000 }, (_, i) => `row ${i + 1} text`);

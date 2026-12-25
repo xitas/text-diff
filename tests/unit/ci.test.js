@@ -28,7 +28,7 @@ test('runs on every push and pull request', () => {
 test('the Playwright image matches the installed version', () => {
   const installed = lock.packages['node_modules/@playwright/test'].version;
   const images = [...yml.matchAll(/mcr\.microsoft\.com\/playwright:v([0-9.]+)-/g)].map((m) => m[1]);
-  assert.deepEqual(images, [installed]);
+  assert.deepEqual(images, [installed, installed], 'the slow and browser jobs');
 });
 
 test('unit tests on Node 22 and 24; browsers in parallel jobs', () => {
@@ -37,8 +37,9 @@ test('unit tests on Node 22 and 24; browsers in parallel jobs', () => {
   assert.match(j.unit, /node: \[22, 24\]/);
   assert.match(j.unit, /run: npm test\n/);
   assert.match(j.slow, /run: npm run test:slow\n/);
-  assert.match(j.browser, /browser: \[chromium, firefox\]/);
+  assert.match(j.browser, /browser: \[chromium, firefox, webkit\]/);
   assert.match(j.browser, /run: npm run test:browser:\$\{\{ matrix\.browser \}\}\n/);
+  assert.match(j.browser, /- if: matrix\.browser == 'chromium'\n {8}run: npm run test:a11y\n/);
   // The optional native canvas of pdfjs-dist is never needed.
   for (const name of ['unit', 'slow', 'browser']) assert.match(j[name], /run: npm ci --omit=optional\n/);
 });
