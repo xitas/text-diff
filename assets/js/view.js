@@ -451,13 +451,17 @@ var DiffView = (function (win) {
     var CHOICES = [['a', 'Keep original'], ['b', 'Use changed'], ['both', 'Use both']];
     function mergeChoices(change) {
       var m = state.options.merge;
-      var bar = el('div', 'merge-choices nocopy');
+      // A cell of its own in the row, holding a labelled group of buttons.
+      var cell = el('div', 'merge-choices nocopy');
+      cell.setAttribute('role', 'cell');
+      var bar = el('div', 'merge-group');
       bar.setAttribute('role', 'group');
       bar.setAttribute('aria-label', 'Change ' + (change + 1));
+      cell.appendChild(bar);
       var chosen = m.choice(change);
       if (!m.choosable(change)) {
         bar.appendChild(el('span', 'merge-state', 'Edited by hand, with the changes around it'));
-        return bar;
+        return cell;
       }
       CHOICES.forEach(function (c) {
         var b = el('button', 'merge-choice', c[1]);
@@ -468,7 +472,7 @@ var DiffView = (function (win) {
         bar.appendChild(b);
       });
       bar.appendChild(el('span', 'merge-state', chosen === 'edited' ? 'Edited by hand' : chosen ? '' : 'Undecided'));
-      return bar;
+      return cell;
     }
 
     // Draws the rows on screen again (after a merge choice), keeping the

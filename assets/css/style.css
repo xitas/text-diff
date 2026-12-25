@@ -1588,15 +1588,18 @@ ins.word {
 /* A change's choices, on a line of their own at the top of its first row. */
 .merge-choices {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.375rem;
   padding: 0.25rem 0.5rem;
   background: var(--panel);
   border-top: 1px solid var(--line);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 0.8125rem;
+}
+
+.merge-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
 }
 
 .merge-choice {
