@@ -297,9 +297,23 @@ test('comparing while typing after Compare, the size limit, swap and clear', asy
 });
 
 test('the approximate note', async ({ page }) => {
+  // A tiny work budget, set on the comparison's options (in the worker and
+  // on the page alike), runs out on small, very different texts at once:
+  // the same fallback as for huge texts, whatever the machine's speed.
+  await page.addInitScript(() => {
+    let real;
+    Object.defineProperty(window, 'Settings', {
+      configurable: true,
+      get: () => real,
+      set: (v) => {
+        const options = v.diffOptions;
+        v.diffOptions = (s) => Object.assign(options(s), { workBudget: 500 });
+        real = v;
+      },
+    });
+  });
   await page.goto('./');
-  // Very different texts that share trivial lines exhaust the budget.
-  const make = (tag) => Array.from({ length: 10000 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
+  const make = (tag) => Array.from({ length: 200 }, (_, i) => (i % 4 === 3 ? ['', '}', '{'][i % 3] : `${tag} ${i} ${(i * 7919) % 104729}`)).join('\n');
   await page.evaluate(([a, b]) => {
     App.setText('a', a);
     App.setText('b', b);
@@ -307,4 +321,5 @@ test('the approximate note', async ({ page }) => {
   await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('#approx-note')).toHaveText('This comparison is approximate because the texts are very different.');
   await expect(page.locator('#approx-note')).toBeVisible();
+  await expect(page.locator('#compared-in')).toContainText('approximate');
 });
