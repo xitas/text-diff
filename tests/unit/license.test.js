@@ -80,3 +80,11 @@ test('no file uses the banned "open" + "source" wording', () => {
   const bad = files.filter((f) => /open[\s_-]*source/i.test(fs.readFileSync(f, 'utf8')));
   assert.deepEqual(bad.map((f) => path.relative(ROOT, f)), []);
 });
+
+test('the version is 1.0.0 or later, the same in package.json, the page and the changelog', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(Number(pkg.version.split('.')[0]) >= 1);
+  assert.match(read('index.html'), new RegExp(`<p class="note app-version" id="app-version">Text Diff ${pkg.version.replace(/\./g, '\\.')}</p>`));
+  assert.match(read('CHANGELOG.md'), new RegExp(`^## ${pkg.version.replace(/\./g, '\\.')} \u2014 \\d{4}-\\d{2}-\\d{2}$`, 'm'));
+});

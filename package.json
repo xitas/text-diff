@@ -1,6 +1,6 @@
 {
   "name": "text-diff",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Compare two texts or documents in the browser and see what was added, removed, changed and moved.",
   "license": "PolyForm-Noncommercial-1.0.0",
