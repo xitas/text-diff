@@ -2,9 +2,8 @@
 // The installable app: the manifest only over http(s), the theme color
 // following the theme, and files opened with the installed app.
 const { test, expect } = require('@playwright/test');
-const { FILE_URL, watch } = require('./helpers.js');
 
-test('the manifest is linked only when served; theme colors follow the theme', async ({ page, browser }) => {
+test('the manifest is linked only when served; theme colors follow the theme', async ({ page }) => {
   await page.goto('./');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   expect(href).toBe('manifest.webmanifest');
@@ -20,14 +19,7 @@ test('the manifest is linked only when served; theme colors follow the theme', a
   await expect.poll(colors).toEqual(['#1c1c1c', '#1c1c1c']);
   await page.getByRole('button', { name: 'Light theme' }).click();
   await expect.poll(colors).toEqual(['#f2f2f2', '#f2f2f2']);
-  // Opened as a file: no manifest at all, and no errors.
-  const local = await browser.newPage();
-  const seen = watch(local);
-  await local.goto(FILE_URL);
-  await expect(local.getByRole('button', { name: 'Compare', exact: true })).toBeVisible();
-  expect(await local.locator('link[rel="manifest"]').count()).toBe(0);
-  expect(seen.errors).toEqual([]);
-  await local.close();
+  // (Opened as a file there is no manifest at all: see policy.spec.js.)
 });
 
 test('files opened with the installed app: first to Original, second to Changed, then compare', async ({ page }) => {
@@ -103,8 +95,5 @@ test('inside another page the app doesn\u2019t start: a short message and a way 
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', 'noopener');
   await expect(frame.locator('#compare, #text-a, textarea')).toHaveCount(0);
-  // On its own the page starts as usual.
-  await page.goto('./');
-  await expect(page.getByRole('button', { name: 'Compare', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => !!App.framed)).toBe(false);
+  // (On its own the page starts as usual: every other test checks that.)
 });

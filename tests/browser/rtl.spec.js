@@ -7,10 +7,9 @@ const { test, expect } = require('@playwright/test');
 
 const DIR = path.join(__dirname, '..', 'fixtures', 'documents');
 
+// Straight into the file input (the Open file button only opens it).
 async function open(page, side, name) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: `Open file for the ${side === 'a' ? 'original' : 'changed'} text` }).click();
-  await (await chooser).setFiles(path.join(DIR, name));
+  await page.locator(`#file-${side}`).setInputFiles(path.join(DIR, name));
 }
 
 test('right to left: Urdu PDFs and Arabic Word files read right to left, one word changed', async ({ page }) => {
