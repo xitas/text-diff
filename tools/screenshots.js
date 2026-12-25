@@ -2,7 +2,7 @@
 // Screenshots in both themes at desktop and phone width, taken in
 // Playwright's own Chromium (never the screen). Saved to screenshots/.
 //
-//   node tools/screenshots.js [redesign | documents | tools | views | files] [outDir]
+//   node tools/screenshots.js [redesign | documents | tools | pwa | views | files] [outDir]
 //
 //   node tools/screenshots.js
 
@@ -177,6 +177,51 @@ async function tools(browser, url, out) {
   }
 }
 
+// The installable app: the update bar (a real new version, through the
+// local server's test hook), the menu with Install app (headless browsers
+// never offer installing, so a stand-in event shows the item) and PDF
+// reading offline, and the icon at 16, 32, 180 and 512 px in one image.
+async function pwa(browser, url, out) {
+  for (const theme of ['dark', 'light']) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
+    await context.addInitScript((t) => localStorage.setItem('text-diff.theme', t), theme);
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller);
+    await context.addCookies([{ name: 'text-diff-test-sw', value: 'r2', url }]);
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+    await page.locator('#update-bar').waitFor({ state: 'visible' });
+    await page.locator('#drop-a').getByRole('button', { name: 'Try an example' }).click();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await page.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; window.dispatchEvent(e); });
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => document.fonts.ready);
+    const file = path.join(out, `install-update-${theme}.png`);
+    await page.screenshot({ path: file });
+    console.log(path.relative(process.cwd(), file));
+    await context.close();
+  }
+  // The icon at each size, on a light and on a dark page.
+  const icons = path.join(__dirname, '..', 'assets', 'icons');
+  const data = (f, type) => `data:${type};base64,${fs.readFileSync(path.join(icons, f)).toString('base64')}`;
+  const row = (scheme) => `<div class="row ${scheme}">${[
+    [data('favicon.svg', 'image/svg+xml'), 16, '16 (favicon.svg)'], [data('favicon-32.png', 'image/png'), 32, '32'],
+    [data('apple-touch-icon.png', 'image/png'), 180, '180 (Apple)'], [data('icon-512.png', 'image/png'), 512, '512'],
+    [data('icon-maskable-512.png', 'image/png'), 512, '512 maskable'],
+  ].map(([src, size, label]) => `<figure><img src="${src}" width="${size}" height="${size}" alt=""><figcaption>${label}</figcaption></figure>`).join('')}</div>`;
+  for (const scheme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width: 1500, height: 620 }, colorScheme: scheme });
+    const page = await context.newPage();
+    await page.setContent(`<!DOCTYPE html><style>body{margin:0}.row{display:flex;align-items:flex-end;gap:32px;padding:24px;font:13px system-ui}
+      .light{background:#f2f2f2;color:#222}.dark{background:#1c1c1c;color:#e8e8e8}figure{margin:0;text-align:center}img{display:block;margin:0 auto 8px}</style>${row(scheme)}`);
+    const file = path.join(out, `icon-sizes-${scheme}.png`);
+    await page.locator('.row').screenshot({ path: file });
+    console.log(path.relative(process.cwd(), file));
+    await context.close();
+  }
+}
+
 (async () => {
   const out = OUT_DIR || OUT;
   fs.mkdirSync(out, { recursive: true });
@@ -185,8 +230,9 @@ async function tools(browser, url, out) {
   const url = `http://127.0.0.1:${server.address().port}${BASE}`;
   const browser = await chromium.launch();
   try {
-    if (SCENARIO === 'redesign') { await redesign(browser, url, out); await documents(browser, url, out); await tools(browser, url, out); return; }
+    if (SCENARIO === 'redesign') { await redesign(browser, url, out); await documents(browser, url, out); await tools(browser, url, out); await pwa(browser, url, out); return; }
     if (SCENARIO === 'tools') { await tools(browser, url, out); return; }
+    if (SCENARIO === 'pwa') { await pwa(browser, url, out); return; }
     if (SCENARIO === 'documents') { await documents(browser, url, out); return; }
     for (const theme of ['dark', 'light']) {
       for (const [size, viewport] of Object.entries(SIZES)) {

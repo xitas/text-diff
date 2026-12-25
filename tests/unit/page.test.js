@@ -55,7 +55,7 @@ test('scripts are plain, local and loaded in order', () => {
   assert.deepEqual(order, ['assets/js/settings.js', 'assets/js/text-files.js', 'assets/js/theme.js', 'assets/js/diff-text.js', 'assets/js/diff-core.js',
     'assets/js/diff-inline.js', 'assets/js/diff-moves.js', 'assets/js/diff.js', 'assets/js/xml.js', 'assets/js/zip.js', 'assets/js/docs.js', 'assets/js/pdf-text.js', 'assets/js/jobs.js', 'assets/js/patch.js', 'assets/js/invisible.js',
     'assets/js/rows.js', 'assets/js/outline.js', 'assets/js/merge.js', 'assets/js/share.js', 'assets/js/report.js',
-    'assets/js/view.js', 'assets/js/editor.js', 'assets/js/runner.js', 'assets/js/app.js']);
+    'assets/js/view.js', 'assets/js/editor.js', 'assets/js/runner.js', 'assets/js/sw-core.js', 'assets/js/app.js']);
 });
 
 test('every referenced path is relative, local and exists with the exact case', () => {
@@ -94,7 +94,8 @@ test('no inline handlers, inline styles or unsafe HTML APIs', () => {
   for (const f of JS) {
     const src = stripComments(read(f));
     assert.ok(!/\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write|\beval\(|new Function\(/.test(src), f);
-    assert.ok(!/\b(alert|confirm|prompt)\s*\(/.test(src), `${f}: no alert, confirm or prompt`);
+    // The page's own alert, confirm or prompt (an install event's .prompt() is fine).
+    assert.ok(!/(^|[^.\w])(alert|confirm|prompt)\s*\(|window\.(alert|confirm|prompt)\b/.test(src), `${f}: no alert, confirm or prompt`);
   }
 });
 
@@ -150,7 +151,7 @@ test('pure scripts each expose one global, touch no DOM, and work loaded in page
   const root = path.join(__dirname, '..', '..', 'assets', 'js');
   const files = [['settings.js', 'Settings'], ['text-files.js', 'TextFiles'], ['theme.js', 'Theme'], ['diff-text.js', 'DiffText'], ['diff-core.js', 'DiffCore'],
     ['diff-inline.js', 'DiffInline'], ['diff-moves.js', 'DiffMoves'], ['diff.js', 'Diff'], ['jobs.js', 'Jobs'], ['patch.js', 'Patch'], ['invisible.js', 'Invisible'], ['rows.js', 'Rows'], ['outline.js', 'Outline'], ['merge.js', 'Merge'], ['share.js', 'Share'], ['report.js', 'Report'],
-    ['xml.js', 'Xml'], ['zip.js', 'Zip'], ['docs.js', 'Docs'], ['pdf-text.js', 'PdfText']];
+    ['xml.js', 'Xml'], ['zip.js', 'Zip'], ['docs.js', 'Docs'], ['pdf-text.js', 'PdfText'], ['sw-core.js', 'SwCore']];
   // A sandbox like the page: no module system, no DOM, only Intl.
   const sandbox = vm.createContext({});
   const seen = [];

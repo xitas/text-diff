@@ -27,6 +27,18 @@ Try it at https://xitas.github.io/text-diff/.
 - **Export report**: one HTML file of the comparison, with no scripts and nothing to load, that reads well on screen, in print and in grayscale.
 - **Keyboard**: press ? for the list of shortcuts.
 
+## Install and offline
+
+On GitHub Pages, Text Diff can be installed as an app (from your browser, or **Install app** in the ⋯ menu when the browser offers it) and works offline after the first visit:
+
+- The app itself (about 420 KB) is saved when you first open it. Nothing you compare is ever saved.
+- PDF reading (pdf.js, about 1.8 MB) is saved the first time you open a PDF, or right away with **Make PDF reading available offline** in the ⋯ menu. Character maps for Chinese, Japanese and Korean PDFs are saved as they're needed.
+- When a new version is out, a quiet bar says **A new version is ready · Reload**. It never reloads by itself, and it waits while you merge or while a document is being read.
+- On Chromium desktop browsers, the installed app can open text, code, Word, OpenDocument and PDF files: the first file goes to Original, the second to Changed.
+- Opened directly as a file, the page works as before, without installing or offline caching.
+
+After changing any of the app's own files, run `node tools/sw-version.js`; a unit test reminds you. The icons come from `assets/icons/icon.svg` via `node tools/make-icons.js`.
+
 ## Documents
 
 Besides plain text, Text Diff reads PDF, Word (.docx) and OpenDocument (.odt) files, also in your browser. It compares their text paragraph by paragraph and shows where each change is: the page when it is known, otherwise the nearest heading. Headings, list items and table cells keep their kind, and right-to-left text (Arabic, Urdu, Hebrew) reads right to left. View extracted text shows exactly what was compared.
