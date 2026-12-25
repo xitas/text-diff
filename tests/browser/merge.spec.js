@@ -85,8 +85,12 @@ test('merge on a phone: a Merged result tab; documents get a note instead', asyn
   await expect(page.locator('#merged')).toBeVisible();
   await expect(page.locator('#diff')).toBeHidden();
   await page.getByRole('tab', { name: 'Changes' }).click();
-  await expect(page.locator('.merge-choice').first()).toBeVisible();
-  expect((await page.locator('.merge-choice').first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // Showing the tab again redraws the rows, so a choice found a moment ago
+  // may already be replaced: poll until a drawn one has its height.
+  await expect.poll(async () => {
+    const box = await page.locator('.merge-choice').first().boundingBox();
+    return box ? box.height : 0;
+  }).toBeGreaterThanOrEqual(44);
   // Documents: no merging, a note says so.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('button', { name: 'Exit merge' }).click();
