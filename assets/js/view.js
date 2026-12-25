@@ -715,6 +715,22 @@ var DiffView = (function (win) {
       new win.MutationObserver(function () { if (state) drawMap(); })
         .observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       if (win.ResizeObserver) new win.ResizeObserver(function () { if (state) drawMap(); }).observe(map);
+      // A new display scale (zoom, or another screen) with the same CSS
+      // size: draw again at the new resolution. The query matches only the
+      // current scale, so it is set up again after each change.
+      var watchScale = function () {
+        if (!win.matchMedia) return;
+        var query = win.matchMedia('(resolution: ' + (win.devicePixelRatio || 1) + 'dppx)');
+        var changed = function () {
+          if (query.removeEventListener) query.removeEventListener('change', changed);
+          else if (query.removeListener) query.removeListener(changed);
+          if (state) drawMap();
+          watchScale();
+        };
+        if (query.addEventListener) query.addEventListener('change', changed);
+        else if (query.addListener) query.addListener(changed);
+      };
+      watchScale();
     }
 
     // ---------- Events ----------
