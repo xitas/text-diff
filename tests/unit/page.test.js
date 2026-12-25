@@ -69,6 +69,8 @@ test('every script is preloaded from the head, once, in the same order', () => {
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   const preloads = [...html.matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map((m) => m[1]);
   assert.deepEqual(preloads, scripts);
+  // pdf.js and its character maps stay lazy: loaded only for a PDF.
+  assert.ok(!html.includes('assets/vendor/'), 'nothing from assets/vendor is loaded or preloaded by the page');
   assert.ok(html.indexOf('rel="preload"') < html.indexOf('</head>'));
 });
 
