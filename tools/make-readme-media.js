@@ -132,8 +132,8 @@ async function stills(browser, url) {
 
 async function demo(browser, url) {
   // 1200 × 750, drawn at 1 and shrunk to a 720 × 450 GIF. (Drawn at 0.6
-  // directly, rows are measured over several frames and the change map
-  // differs from run to run.)
+  // directly, the anti-aliasing of the sun icon in the theme switch varies
+  // from run to run, so the GIF would not come out the same each time.)
   const { context, page } = await newPage(browser, url, { viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1, colorScheme: 'light' });
   await context.addInitScript(addPointer);
   await page.reload();
