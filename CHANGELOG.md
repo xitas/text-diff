@@ -2,6 +2,11 @@
 
 All notable changes to Text Diff. Versions follow [semantic versioning](https://semver.org/).
 
+## 1.0.1 — 2026-12-28
+
+- The Dark theme button has the fuller moon icon the other apps use.
+- Word, OpenDocument and PDF files opened from a file on disk are now tested in Safari's engine too.
+
 ## 1.0.0 — 2026-12-25
 
 A careful final pass: no new features.

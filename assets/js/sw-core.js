@@ -24,7 +24,7 @@
   'use strict';
 
   // Written by tools/sw-version.js: do not edit by hand.
-  var VERSION = '50bf36c6bbd8';
+  var VERSION = '9acfa2cf4edc';
   var SHELL = [
     'index.html',
     'manifest.webmanifest',
