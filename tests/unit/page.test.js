@@ -180,3 +180,10 @@ test('pure scripts each expose one global, touch no DOM, and work loaded in page
   assert.deepEqual(Array.from(res.ops, (op) => op.type), ['equal', 'changed', 'equal']);
   assert.equal(vm.runInContext('Diff.ready', sandbox), true);
 });
+
+test('the theme switch has three icon buttons; the moon is the fuller crescent all the apps use', () => {
+  const buttons = [...html.matchAll(/<button type="button" data-theme-choice="(\w+)"[^>]*>\s*(<svg[\s\S]*?<\/svg>)/g)];
+  assert.deepEqual(buttons.map((m) => m[1]), ['system', 'light', 'dark']);
+  for (const [, , svg] of buttons) assert.match(svg, /aria-hidden="true"/);
+  assert.ok(buttons[2][2].includes('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'));
+});
