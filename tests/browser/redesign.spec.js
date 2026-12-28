@@ -101,10 +101,9 @@ test('Redline: joined paragraphs, inline word changes, blocks, move bar, folds a
   await choose(page, 'view', 'redline');
   const view = page.locator('#diff');
   await expect(view).toHaveClass(/font-proportional/);
-  const font = await view.locator('.redline .para').first().evaluate((e) => getComputedStyle(e).fontFamily);
-  expect(font).not.toMatch(/mono|Consolas/i);
-  const width = await view.locator('.redline').first().evaluate((e) => e.getBoundingClientRect().width);
-  expect(width).toBeLessThanOrEqual(44 * 16 + 1);
+  await expect(view.locator('.redline .para').first()).not.toHaveCSS('font-family', /mono|Consolas/i);
+  await expect.poll(async () => { const b = await view.locator('.redline').first().boundingBox(); return b ? b.width : Infinity; })
+    .toBeLessThanOrEqual(44 * 16 + 1);
   // "n of N" and the outline walk the changes in order, each onto its row.
   const total = await page.evaluate(() => App.state().layout.changes.length);
   expect(total).toBe(4);

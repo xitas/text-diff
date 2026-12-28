@@ -134,6 +134,30 @@ test('opened as a file, it compares', async ({ page }) => {
   expect(seen.errors).toEqual([]);
 });
 
+// Opened as a file, WebKit starts Blob workers but lets them read no File or
+// Blob. The page reads each file itself and sends the worker only bytes, so
+// Word, OpenDocument and PDF files (with a character map) still work.
+test('opened as a file: a Word file, an OpenDocument file and a PDF are read', async ({ page }) => {
+  const seen = watch(page);
+  await page.goto(FILE_URL);
+  await open(page, 'a', path.join(DIR, 'contract-v1.docx'));
+  await open(page, 'b', path.join(DIR, 'contract-v2.odt'));
+  await expect(page.locator('#doc-a .doc-card-title')).toHaveText('Word document');
+  await expect(page.locator('#doc-b .doc-card-title')).toHaveText('OpenDocument text');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.locator('.change-item').first()).toBeVisible();
+  await expect(page.locator('#doc-counts dd').first()).toHaveText(/^\+\d+$/);
+  await page.getByRole('button', { name: 'Edit texts' }).click();
+  const japanese = '\u65e5\u672c\u8a9e\u306e\u5951\u7d04\u66f8';
+  await open(page, 'a', { name: 'japanese.pdf', mimeType: 'application/pdf', buffer: B.pdf([{ lines: [{ x: 72, y: 700, size: 12, text: japanese, cjk: true }] }]) });
+  await expect(page.locator('#doc-a .doc-card-title')).toHaveText('PDF document');
+  await page.locator('#doc-a').getByRole('button', { name: 'View extracted text' }).click();
+  await expect(page.locator('#extracted-text')).toHaveValue(japanese + '\n');
+  // Which reader did the work: reported, not required (any one is fine).
+  test.info().annotations.push({ type: 'readers', description: JSON.stringify(await page.evaluate(() => ({ compare: App.runner(), pdf: App.pdfReader() }))) });
+  expect(seen.errors).toEqual([]);
+});
+
 test('merge mode: choose a change and see the merged result', async ({ page }) => {
   await page.goto('./');
   await page.locator('#text-a').fill('same\nold\n');

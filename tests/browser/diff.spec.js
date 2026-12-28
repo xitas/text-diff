@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const {
   compareSample, watch, waitForStored, choose, layoutModel, foldCounts, showRow, showFold, LONG, editTexts, openMenu,
-  openOptions, SAMPLE,
+  openOptions, SAMPLE, boxes,
 } = require('./helpers.js');
 
 const pickView = (page, v) => choose(page, 'view', v);
@@ -23,9 +23,7 @@ test('three views of the same result, with the summary', async ({ page }) => {
   await expect(pair.locator('.cell-right')).toContainText('I receive the post');
   const filled = await showRow(page, 'new line two');
   await expect(filled.locator('.cell-left')).toHaveClass(/filler/);
-  const box = await pair.boundingBox();
-  const left = await pair.locator('.cell-left').boundingBox();
-  const right = await pair.locator('.cell-right').boundingBox();
+  const [box, left, right] = await boxes(pair, pair.locator('.cell-left'), pair.locator('.cell-right'));
   expect(Math.abs(left.y - right.y)).toBeLessThan(1);
   expect(left.width).toBeCloseTo(right.width, 0);
   expect(box.width).toBeGreaterThan(left.width * 1.9);
@@ -83,8 +81,7 @@ test('context lines fold unchanged runs, in a short and a tall window', async ({
     const row = await showRow(page, SEVENTH);
     await expect(row.locator('.num')).toHaveText(['15', '10']);
     // Scrolled into view inside the results list.
-    const r = await row.boundingBox();
-    const list = await page.locator('#diff').boundingBox();
+    const [r, list] = await boxes(row, page.locator('#diff'));
     expect(r.y).toBeGreaterThanOrEqual(list.y);
     expect(r.y + r.height).toBeLessThanOrEqual(list.y + list.height + 1);
   }
@@ -97,15 +94,17 @@ test('detail levels: whole lines, words or characters', async ({ page }) => {
   await expect(pair.locator('del.word')).toHaveText(['i', 'mail']);
   await expect(pair.locator('ins.word')).toHaveText(['i', 'post']);
   // Struck through and underlined, not only colored.
-  expect(await pair.locator('del.word').first().evaluate((e) => getComputedStyle(e).textDecorationLine)).toContain('line-through');
-  expect(await pair.locator('ins.word').first().evaluate((e) => getComputedStyle(e).textDecorationLine)).toContain('underline');
+  await expect(pair.locator('del.word').first()).toHaveCSS('text-decoration-line', /line-through/);
+  await expect(pair.locator('ins.word').first()).toHaveCSS('text-decoration-line', /underline/);
   await pickDetail(page, 'lines');
   await expect(pair.locator('del, ins')).toHaveCount(0);
   await expect(pair.locator('.sign')).toHaveText(['\u2212', '+']);
   await pickDetail(page, 'chars');
-  const chars = await pair.locator('ins.word').allTextContents();
-  expect(chars.join('').length).toBeLessThan('ipost'.length + 2);
-  expect(chars.length).toBeGreaterThan(0);
+  // The rows are drawn again for the new detail: wait for the new marks.
+  await expect.poll(async () => {
+    const chars = await pair.locator('ins.word').allTextContents();
+    return chars.length > 0 && chars.join('').length < 'ipost'.length + 2;
+  }).toBe(true);
 });
 
 test('moved blocks are marked at both places and link to each other', async ({ page }) => {
@@ -123,7 +122,7 @@ test('moved blocks are marked at both places and link to each other', async ({ p
     await expect(away).toBeFocused();
     // A gray bar and the ↕ sign, not a new color.
     const moved = page.locator('#diff .moved').first();
-    expect(await moved.evaluate((e) => getComputedStyle(e).boxShadow)).toMatch(/inset/);
+    await expect(moved).toHaveCSS('box-shadow', /inset/);
     await expect(moved.locator('.sign')).toHaveText('\u2195\ufe0e');
   }
 });
@@ -145,8 +144,7 @@ test('navigation: buttons, Alt+arrows, the outline and announcements', async ({ 
   await expect(pos).toHaveText('2 of 3');
   // The outline surrounds the current change's rows.
   const first = await showRow(page, 'I recieve the mail every day');
-  const ob = await outline.boundingBox();
-  const fb = await first.boundingBox();
+  const [ob, fb] = await boxes(outline, first);
   expect(Math.abs(ob.y - fb.y)).toBeLessThan(2);
   await page.keyboard.press('Alt+ArrowDown');
   await expect(pos).toHaveText('3 of 3');
@@ -205,7 +203,7 @@ test('on a phone, side by side shows inline with a note, and nothing scrolls sid
   expect(await page.locator('#diff').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   // The long line wraps.
   const long = await showRow(page, LONG);
-  expect((await long.boundingBox()).height).toBeGreaterThan(60);
+  expect((await boxes(long))[0].height).toBeGreaterThan(60);
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect(page.locator('#view-note')).toBeHidden();
   await expect(page.locator('#diff .split-row').first()).toBeVisible();

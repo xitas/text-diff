@@ -21,8 +21,8 @@ test('right to left: Urdu PDFs and Arabic Word files read right to left, one wor
   const pair = page.locator('#diff .redline-row.pair');
   await expect(pair.locator('del.word')).toHaveText(['\u062a\u06cc\u0633']);
   await expect(pair.locator('ins.word')).toHaveText(['\u067e\u06cc\u0646\u062a\u0627\u0644\u06cc\u0633']);
-  expect(await pair.locator('p').evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
-  expect(await page.locator('.change-label').first().evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
+  await expect(pair.locator('p')).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('.change-label').first()).toHaveCSS('direction', 'rtl');
   // Identical copies laid out differently: no differences.
   await page.getByRole('button', { name: 'New comparison' }).click();
   await open(page, 'a', 'urdu-v1.pdf');
@@ -38,6 +38,6 @@ test('right to left: Urdu PDFs and Arabic Word files read right to left, one wor
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await page.locator('label:has(input[name="view"][value="split"]) span').click();
   const cell = page.locator('#diff .cell-right .text').filter({ hasText: '\u0633\u062a\u064a\u0646' });
-  expect(await cell.evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
+  await expect(cell).toHaveCSS('direction', 'rtl');
   await expect(page.locator('#diff ins.word')).toHaveText(['\u0633\u062a\u064a\u0646']);
 });

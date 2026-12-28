@@ -131,10 +131,8 @@ async function stills(browser, url) {
 }
 
 async function demo(browser, url) {
-  // 1200 × 750, drawn at 1 and shrunk to a 720 × 450 GIF. (Drawn at 0.6
-  // directly, rows are measured over several frames and the change map
-  // differs from run to run.)
-  const { context, page } = await newPage(browser, url, { viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1, colorScheme: 'light' });
+  // 1200 × 750 CSS pixels drawn at 0.6: a 720 × 450 GIF.
+  const { context, page } = await newPage(browser, url, { viewport: { width: 1200, height: 750 }, deviceScaleFactor: 0.6, colorScheme: 'light' });
   await context.addInitScript(addPointer);
   await page.reload();
   await page.waitForSelector('#__pointer', { state: 'attached' });
@@ -152,7 +150,7 @@ async function demo(browser, url) {
       last = now;
     }
   });
-  const shot = async (delay) => { await drawn(); frames.push({ pixels: png.shrink(png.decode(await page.screenshot()), 720), delay }); };
+  const shot = async (delay) => { await drawn(); frames.push({ pixels: png.decode(await page.screenshot()), delay }); };
   let at = { x: 600, y: 375 };
   const moveTo = async (locator, delay = 50) => {
     const box = await locator.boundingBox();
