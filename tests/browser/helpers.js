@@ -165,7 +165,19 @@ function showFold(page, n = 0) {
   return showRowWhere(page, `((seen) => (r) => r.fold && seen++ === ${n})(0)`, `fold ${n}`);
 }
 
+// The boxes of these elements, once all are on screen. Rows in the results
+// are drawn again after a scroll, resize or view change, so an element found
+// a moment ago may be gone (its box null): retry until every one is there.
+async function boxes(...locators) {
+  let out = [];
+  await expect.poll(async () => {
+    out = await Promise.all(locators.map((l) => l.boundingBox()));
+    return out.every(Boolean);
+  }, { message: 'every element has a box' }).toBe(true);
+  return out;
+}
+
 module.exports = {
   FILE_URL, settled, watch, withKit, waitForStored, SAMPLE, LONG, compareSample, choose, editTexts, openMenu, openOptions, compareNow, compareThenEdit,
-  layoutModel, foldCounts, showRow, showFold,
+  layoutModel, foldCounts, showRow, showFold, boxes,
 };
