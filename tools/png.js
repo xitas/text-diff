@@ -1,8 +1,8 @@
 'use strict';
 /*
  * Reads the PNG files Playwright's screenshots make (8-bit RGB or RGBA, not
- * interlaced) into RGBA pixels, with Node's own zlib, and shrinks them, so
- * the README media script needs no extra package.
+ * interlaced) into RGBA pixels, with Node's own zlib, so the README media
+ * script needs no extra package.
  */
 const zlib = require('node:zlib');
 
@@ -59,35 +59,4 @@ function decode(buffer) {
   return { width, height, data };
 }
 
-/**
- * RGBA pixels → the same picture `width` pixels wide, each new pixel the
- * average of the area of old pixels it covers (so text stays smooth).
- */
-function shrink(img, width) {
-  const scale = img.width / width;
-  const height = Math.round(img.height / scale);
-  const data = new Uint8Array(width * height * 4);
-  const acc = new Float64Array(4);
-  for (let y = 0; y < height; y++) {
-    const y0 = y * scale, y1 = Math.min(img.height, y0 + scale);
-    for (let x = 0; x < width; x++) {
-      const x0 = x * scale, x1 = Math.min(img.width, x0 + scale);
-      acc.fill(0);
-      let total = 0;
-      for (let sy = Math.floor(y0); sy < y1; sy++) {
-        const wy = Math.min(sy + 1, y1) - Math.max(sy, y0);
-        for (let sx = Math.floor(x0); sx < x1; sx++) {
-          const w = wy * (Math.min(sx + 1, x1) - Math.max(sx, x0));
-          const i = (sy * img.width + sx) * 4;
-          acc[0] += img.data[i] * w; acc[1] += img.data[i + 1] * w; acc[2] += img.data[i + 2] * w; acc[3] += img.data[i + 3] * w;
-          total += w;
-        }
-      }
-      const o = (y * width + x) * 4;
-      for (let c = 0; c < 4; c++) data[o + c] = Math.round(acc[c] / total);
-    }
-  }
-  return { width, height, data };
-}
-
-module.exports = { decode, shrink };
+module.exports = { decode };
